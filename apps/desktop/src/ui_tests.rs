@@ -781,3 +781,155 @@ fn the_logo_is_in_the_menu_bar_and_on_the_welcome_screen() {
     h.run_steps(2);
     assert_eq!(h.query_all_by_label("Logo de Creativity").count(), 2, "menu bar and welcome screen");
 }
+
+/// Minimal Studio for the whole HUD journey: pairs over HTTP, applies batches
+/// like the plugin, and reports its managed objects.
+struct StudioPlace {
+    state: creativity_sync::Snapshot,
+    revision: u64,
+    token: String,
+    port: u16,
+}
+
+impl StudioPlace {
+    fn post(&self, path: &str, body: serde_json::Value) -> serde_json::Value {
+        ureq::post(&format!("http://127.0.0.1:{}{path}", self.port)).set("X-Creativity-Token", &self.token).send_json(body).unwrap().into_json().unwrap_or_default()
+    }
+
+    fn connect(&mut self, h: &Harness<'_, App>) {
+        let b = h.state().open.as_ref().unwrap().bridge.clone().unwrap();
+        self.port = b.port;
+        self.token.clear();
+        let pair = serde_json::json!({"code": b.pairing_code(), "protocol_versions": [1], "studio_session_id": "s", "place_name": "Lugar de prueba", "place_id": 4242, "revision": self.revision, "snapshot": self.state.to_nodes(), "duplicates": []});
+        self.token = self.post("/v1/pair", pair)["token"].as_str().unwrap().to_string();
+        self.report("conexión");
+    }
+
+    fn report(&self, reason: &str) {
+        self.post("/v1/report", serde_json::json!({"reason": reason, "revision": self.revision, "snapshot": self.state.to_nodes(), "duplicates": [], "play_mode": false}));
+    }
+
+    /// Wait for the next batch, apply it and acknowledge it. Returns its operations.
+    fn receive(&mut self, h: &mut Harness<'_, App>) -> Vec<creativity_sync::protocol::Op> {
+        self.receive_ack(h, true)
+    }
+
+    /// `ack: false` applies the batch but the confirmation never arrives.
+    fn receive_ack(&mut self, h: &mut Harness<'_, App>, ack: bool) -> Vec<creativity_sync::protocol::Op> {
+        for _ in 0..60 {
+            h.run_steps(1);
+            let r = self.post("/v1/poll", serde_json::json!({}));
+            if r["kind"] == "batch" {
+                let batch: creativity_sync::protocol::Batch = serde_json::from_value(r["batch"].clone()).unwrap();
+                assert_eq!(batch.base_revision, self.revision, "the batch builds on what Studio has");
+                self.state = creativity_sync::apply_ops(&self.state, &batch.operations).unwrap();
+                self.revision = batch.target_revision;
+                if ack {
+                    self.post("/v1/ack", serde_json::json!({"batch_id": batch.batch_id, "ok": true, "applied_revision": self.revision, "errors": []}));
+                }
+                return batch.operations;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Vec::new()
+    }
+
+    fn count(&self, name: &str) -> usize {
+        self.state.nodes.values().filter(|n| n.name == name).count()
+    }
+}
+
+/// The first journey of the audit (T01 without real Studio): HUD template,
+/// inspector edit, Luau edit, save, reopen, two sends with a manual change in
+/// Studio in between. Every object exists once and the manual change stays.
+#[test]
+fn hud_journey_inspector_luau_save_reopen_and_two_sends() {
+    use creativity_commands::Command;
+    let (mut h, d) = window();
+    let dir = d.0.clone();
+
+    // Inspector: the health text.
+    let label = node(&h, "HealthLabel").id;
+    set_text(&mut h, &label, "80 / 100");
+    // Luau: the ability button's width.
+    h.state_mut().show.left = true;
+    h.run_steps(2);
+    h.get_by_label("Interfaz").click();
+    h.run_steps(3);
+    let text = h.state().code.text.replace("UDim2.fromOffset(96, 96)", "UDim2.fromOffset(120, 96)");
+    h.state_mut().code.typed(text);
+    h.state_mut().code.edited = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    h.run_steps(3);
+    assert_eq!(node(&h, "AbilityButton").get("Size"), Some(&Value::UDim2(UDim2::from_offset(120, 96))));
+
+    // Save and reopen: both edits come back.
+    h.state_mut().save();
+    h.state_mut().open_project(&dir);
+    h.run_steps(4);
+    assert_eq!(text_of(&h, &label), "80 / 100");
+    assert_eq!(node(&h, "AbilityButton").get("Size"), Some(&Value::UDim2(UDim2::from_offset(120, 96))));
+    let objects = count(&h);
+
+    // First send to an empty place.
+    let mut studio = StudioPlace { state: Default::default(), revision: 0, token: String::new(), port: 0 };
+    studio.connect(&h);
+    h.run_steps(2);
+    h.state_mut().send(creativity_sync::Policy::Merge);
+    let first = studio.receive(&mut h);
+    assert!(!first.is_empty(), "the first send creates the HUD");
+    assert_eq!(studio.state.nodes.len(), objects, "one Studio object per node");
+
+    // By hand in Studio: the button's transparency, which Creativity never touched.
+    let ability = node(&h, "AbilityButton").id;
+    studio.state.nodes.get_mut(&ability).unwrap().properties.insert("BackgroundTransparency".into(), Value::Number(0.5));
+    studio.report("cambio");
+
+    // Close and reopen Creativity, then edit one property and send again.
+    h.state_mut().save();
+    h.state_mut().open_project(&dir);
+    h.run_steps(4);
+    studio.connect(&h);
+    h.run_steps(2);
+    h.state_mut().exec(Command::SetProperty { id: label.clone(), property: "Text".into(), value: Some(Value::String("60 / 100".into())) });
+    h.run_steps(2);
+    h.state_mut().send(creativity_sync::Policy::Merge);
+    let second = studio.receive(&mut h);
+    assert!(
+        second.iter().all(|op| !matches!(op, creativity_sync::protocol::Op::Create { .. } | creativity_sync::protocol::Op::Delete { .. })),
+        "the second send neither recreates nor deletes: {second:?}"
+    );
+    assert_eq!(studio.state.nodes.len(), objects);
+    for name in ["HealthLabel", "AbilityButton"] {
+        assert_eq!(studio.count(name), 1, "{name} appears once");
+    }
+    assert_eq!(studio.state.value(&label, "Text"), Some(Value::String("60 / 100".into())));
+    assert_eq!(studio.state.value(&ability, "BackgroundTransparency"), Some(Value::Number(0.5)), "the manual change stays");
+}
+
+/// F20: Studio applies a batch, the confirmation is lost and Creativity is
+/// restarted. Sending again must not create anything twice.
+#[test]
+fn a_batch_applied_without_confirmation_is_not_duplicated_after_a_restart() {
+    let (mut h, d) = window();
+    let dir = d.0.clone();
+    let objects = count(&h);
+    let mut studio = StudioPlace { state: Default::default(), revision: 0, token: String::new(), port: 0 };
+    studio.connect(&h);
+    h.run_steps(2);
+    h.state_mut().send(creativity_sync::Policy::Merge);
+    assert!(!studio.receive_ack(&mut h, false).is_empty());
+
+    h.state_mut().open_project(&dir);
+    h.run_steps(4);
+    studio.connect(&h);
+    h.run_steps(2);
+    let label = node(&h, "HealthLabel").id;
+    set_text(&mut h, &label, "10 / 100");
+    h.run_steps(2);
+    h.state_mut().send(creativity_sync::Policy::Merge);
+    let again = studio.receive(&mut h);
+    assert!(again.iter().all(|op| !matches!(op, creativity_sync::protocol::Op::Create { .. })), "{again:?}");
+    assert_eq!(studio.state.nodes.len(), objects);
+    assert_eq!(studio.count("HealthLabel"), 1);
+    assert_eq!(studio.state.value(&label, "Text"), Some(Value::String("10 / 100".into())));
+}
