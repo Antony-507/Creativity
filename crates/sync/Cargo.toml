@@ -11,4 +11,3 @@ creativity-document.workspace = true
 creativity-roblox.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-uuid.workspace = true

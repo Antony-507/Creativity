@@ -994,7 +994,6 @@ dependencies = [
  "creativity-graphics",
  "creativity-roblox",
  "creativity-scene",
- "creativity-session",
  "creativity-sync",
  "rbx_dom_weak",
  "rbx_types",
@@ -1026,7 +1025,6 @@ version = "0.1.0"
 dependencies = [
  "creativity-core",
  "creativity-document",
- "creativity-roblox",
  "creativity-sync",
  "rand 0.8.8",
  "serde",
@@ -1365,7 +1363,6 @@ dependencies = [
  "creativity-roblox",
  "serde",
  "serde_json",
- "uuid",
 ]
 
 [[package]]
@@ -1402,7 +1399,6 @@ dependencies = [
  "creativity-graphics",
  "creativity-jobs",
  "creativity-scene",
- "creativity-session",
  "image",
  "mlua",
  "rbx_dom_weak",

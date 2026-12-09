@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod lab;
+
 /// Trabajo de fondo que aparece en la lista de trabajos de la app.
 pub struct Task<T> {
     out: Arc<Mutex<Option<T>>>,
@@ -166,6 +168,8 @@ pub struct FxUi {
     mfx_socket: usize,
     mfx_name: String,
     mfx_count: u32,
+    // Laboratorio: entradas de M03–M08, H01–H11 y C01–C06
+    lab: lab::Lab,
 }
 
 fn default_recipe() -> tx::Recipe {
@@ -245,6 +249,7 @@ impl Default for FxUi {
             mfx_socket: 0,
             mfx_name: "Chispas".into(),
             mfx_count: 20,
+            lab: Default::default(),
         }
     }
 }
@@ -283,6 +288,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     egui::CollapsingHeader::new("Interfaz web").show(ui, |ui| webui(app, ui));
     egui::CollapsingHeader::new("Uniones").show(ui, |ui| relations(app, ui));
     egui::CollapsingHeader::new("Propuestas").show(ui, |ui| proposals(app, ui));
+    egui::CollapsingHeader::new("Laboratorio de texturas").show(ui, |ui| lab::textures(app, ui));
+    egui::CollapsingHeader::new("Simulación avanzada").show(ui, |ui| lab::simulation(app, ui));
+    egui::CollapsingHeader::new("Funciones propias").show(ui, |ui| lab::own(app, ui));
     let f = &app.fx;
     let busy = f.sweep.is_some() || f.render.is_some() || f.reduction.is_some() || f.trials.is_some() || f.export.is_some() || f.flipbook.is_some();
     if busy || f.fb_out.is_some() {
@@ -597,6 +605,7 @@ fn sim_config(fx: &FxUi) -> pt::SimConfig {
     if fx.floor {
         c.colliders.push(pt::Collider::plane("Suelo", pt::Vec3::ZERO, pt::Vec3::Y, 0.4));
     }
+    lab::apply_to_config(fx, &mut c);
     c
 }
 
@@ -1486,6 +1495,12 @@ fn load_effects(fx: &mut FxUi, root: &Path) -> Vec<String> {
             Err(e) => errors.push(format!("effects/{MARKERS_FILE}: {e}")),
         }
     }
+    if let Some(s) = read(dir.join(lab::LAB_FILE)) {
+        match serde_json::from_str::<lab::LabSettings>(&s) {
+            Ok(l) => fx.lab.settings = l,
+            Err(e) => errors.push(format!("effects/{}: {e}", lab::LAB_FILE)),
+        }
+    }
     // Las uniones siguen en la raíz del proyecto, donde ya estaban.
     if let Some(s) = read(root.join(RELATIONS_FILE)) {
         match rel::Relations::from_json(&s) {
@@ -1506,6 +1521,7 @@ fn write_effects(fx: &FxUi, root: &Path) -> std::io::Result<PathBuf> {
     };
     atomic(dir.join(TEXTURES_FILE), serde_json::to_string_pretty(&fx.recipe).map_err(std::io::Error::other)?)?;
     atomic(dir.join(PARTICLES_FILE), serde_json::to_string_pretty(&particles_json(fx)).unwrap_or_default())?;
+    atomic(dir.join(lab::LAB_FILE), serde_json::to_string_pretty(&fx.lab.settings).unwrap_or_default())?;
     match &fx.marker_fx {
         Some(m) => atomic(dir.join(MARKERS_FILE), m.to_json())?,
         None => {

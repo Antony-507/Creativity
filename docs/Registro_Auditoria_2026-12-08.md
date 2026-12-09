@@ -1,12 +1,12 @@
 # Registro de la auditoría · 8 de diciembre de 2026
 
-Respuesta a `Creativity_Auditoria_y_Cierre_para_Claude.md` (preparado por Codex sin acceso al código). Este registro sustituye las suposiciones de ese documento por evidencia del repositorio.
+Respuesta a `docs/auditoria/Creativity_Auditoria_y_Cierre_para_Claude.md` (preparado por Codex sin acceso al código). Este registro sustituye las suposiciones de ese documento por evidencia del repositorio.
 
 ## Resumen
 
 | Dato | Valor |
 |---|---|
-| Revisión | Repositorio git local en `C:\Users\amira\Downloads\Creativity\Creativity`, rama `main`, sin remoto. Commits `5173d21` (versión mezclada del 7-12-2026) y `437f0f7` (pruebas del recorrido). |
+| Revisión | Repositorio git local en `C:\Users\amira\Downloads\Creativity\Creativity`, rama `main`, sin remoto. Historial con `git log`: parte de `5173d21` (versión mezclada del 7-12-2026). Cada tramo de esta auditoría es un commit propio. |
 | Tecnología | Espacio de trabajo Rust con 28 paquetes (`Cargo.toml`). Escritorio con eframe/egui. Complemento de Studio en Luau (`integrations/roblox-plugin/src`). No hay CMake, frontend web ni núcleo en C activos: la decisión «conservar el stack que ya funciona» ya se cumple. |
 | Ejecutable y arranque | `cargo run -p creativity-desktop --release`. Punto de entrada: `apps/desktop/src/main.rs` → `App::new` (`apps/desktop/src/app.rs`). Línea de órdenes: `apps/cli`. Servidor MCP: `crates/mcp`. |
 | Instalador | `scripts/instalador.ps1` y luego `wix build scripts/msi/Creativity.wxs` (WiX 5) → `dist/Creativity.msi`. |
@@ -24,8 +24,8 @@ Respuesta a `Creativity_Auditoria_y_Cierre_para_Claude.md` (preparado por Codex 
 
 | ID | Estado | Evidencia (archivo · prueba) | Lo que falta |
 |---|---|---|---|
-| F01 Inicio, abrir, recientes | Verificado tras D-02 | `crates/document/src/project.rs` · `project_roundtrip_and_path_guard`: rutas relativas; rechaza rutas que salen del proyecto. Bloqueo de proyecto abierto en otra ventana: `crates/session/src/lock.rs`. | «Guardar como copia» no existe como orden propia: se copia la carpeta. Probar a mano una carpeta movida a otra unidad. |
-| F02 Guardado atómico, recuperación y migración | Verificado | `crates/document/src/persist.rs` · `write_atomic` (temporal, sincronizado y renombrado) y `rejects_future_schema`. Diario previo a cada cambio en `crates/session/src/lib.rs`: `interrupted_edits_are_recovered`, `torn_last_line_is_ignored_and_discard_keeps_a_copy`. `apps/cli/tests/phase8.rs` · `recovery_survives_a_crash_mid_write`. `crates/session/tests/phase8.rs` · `a_project_from_the_first_schema_is_migrated_and_kept`, que guarda una copia `.v<N>.bak`. | Disco lleno o carpeta de solo lectura: el aviso existe, pero no hay prueba automática. |
+| F01 Inicio, abrir, recientes | Verificado tras D-02 | `crates/document/src/project.rs` · `project_roundtrip_and_path_guard`: rutas relativas; rechaza rutas que salen del proyecto. Bloqueo de proyecto abierto en otra ventana: `crates/session/src/lock.rs`. | «Guardar una copia» ya existe (D-05). Probar a mano una carpeta movida a otra unidad. |
+| F02 Guardado atómico, recuperación y migración | Verificado | `crates/document/src/persist.rs` · `write_atomic` (temporal, sincronizado y renombrado) y `rejects_future_schema`. Diario previo a cada cambio en `crates/session/src/lib.rs`: `interrupted_edits_are_recovered`, `torn_last_line_is_ignored_and_discard_keeps_a_copy`. `apps/cli/tests/phase8.rs` · `recovery_survives_a_crash_mid_write`. `crates/session/tests/phase8.rs` · `a_project_from_the_first_schema_is_migrated_and_kept`, que guarda una copia `.v<N>.bak`. | Solo lectura: probado tras D-04. Disco lleno: mismo camino de error, sin prueba propia. |
 | F03 Historial y operaciones compuestas | Verificado | `crates/commands/src/lib.rs` · `coalesced_drag_is_one_undo_step`. `apps/desktop/src/ui_tests.rs` · `canvas_drag_moves_and_is_one_undo_step`. | Arrastre de cinco objetos a la vez: comprobar a mano. |
 | F04 Árbol, duplicar y eliminar | Verificado | `crates/ui-editor/src/ops.rs` · `copy_subtree`: identificadores nuevos y referencias `Ref` internas reasignadas. `crates/commands/src/lib.rs` · `replaying_the_inverse_of_a_deletion_does_not_duplicate`. | — |
 | F06 Lienzo, anclas y redimensionado | Verificado | `crates/ui-editor/src/layout.rs` · `anchor_and_scale`. `apps/desktop/src/edit.rs` · `anchored_resize_keeps_opposite_edges`. `apps/desktop/src/ui_tests.rs` · `canvas_handle_resizes_from_the_top_with_bottom_anchor`. | Revisión visual de móvil a escritorio en la ventana. |
@@ -52,36 +52,36 @@ Cada fila tiene una prueba propia con su identificador en el nombre. Archivos: `
 |---|---|---|---|
 | M01 Pila PBR | `m01_stack_order_opacity_isolation` | Sí: Efectos → Texturas (capas) | Verificado |
 | M02 Pintura multicanal | `m02_stroke_changes_several_channels_and_undo_redo` | Sí: trazo con presión y canales | Verificado |
-| M03 Máscaras | `m03_masks` | Parcial: solo ruido y mapa pintado; pendiente, curvatura, oclusión y material solo desde código | Parcial |
-| M04 Mezcla por altura | `m04_height_blend_and_relief_normals` | No | Solo biblioteca |
-| M05 Proyección y costuras | `m05_projection_and_margin` | No; `texturas hornear` en la línea de órdenes | Parcial (CLI) |
-| M06 Conjuntos por pieza | `m06_piece_sets` | No | Solo biblioteca |
-| M07 Horneado desde detalle | `m07_detail_bake_reports_misses`, `m07_occlusion_and_curvature` | No; `texturas hornear` | Parcial (CLI) |
-| M08 Inspector de canales | `m08_inspector` | No | Solo biblioteca |
+| M03 Máscaras | `m03_masks` | Sí: Efectos → Laboratorio de texturas (ruido, pendiente, curvatura, oclusión, material y combinación, con su peso sobre una esfera de prueba) | Verificado |
+| M04 Mezcla por altura | `m04_height_blend_and_relief_normals` | Sí: umbral y transición por capa; normales del relieve | Verificado |
+| M05 Proyección y costuras | `m05_projection_and_margin` | Sí: UV o triplanar; horneado con margen (también `texturas hornear`) | Verificado |
+| M06 Conjuntos por pieza | `m06_piece_sets` | Sí: conjuntos con resolución y excepción propias, guardados en `effects/laboratorio.json` | Verificado |
+| M07 Horneado desde detalle | `m07_detail_bake_reports_misses`, `m07_occlusion_and_curvature` | Sí: normales, curvatura y oclusión; lista las caras con rayos sin intersección | Verificado |
+| M08 Inspector de canales | `m08_inspector` | Sí: canal, sRGB o lineal, OpenGL o DirectX y luz móvil | Verificado |
 | M09 Presets de exportación | `m09_studio_and_orm_presets` | Sí: Studio, ORM y Unreal | Verificado |
 | M10 Biblioteca de materiales | `m10_library`, `library_png_thumbnail_keeps_alpha_and_reads_legacy_ppm` | Sí | Verificado |
-| H01 Emisores | `h01_determinism_and_density` | Parcial: solo emisor puntual; superficie y máscara desde código | Parcial |
-| H02 Atributos por partícula | `h02_stable_ids_and_inspection` | No (no hay inspector de una partícula) | Solo biblioteca |
-| H03 Fuerzas y campos | `h03_forces_and_field` | Sí: gravedad, arrastre y viento; vórtices desde código | Parcial |
-| H04 Colisión y eventos | `h04_bounce_events_secondary` | Parcial: suelo plano | Parcial |
-| H05 Grafo procedural | `h05_graph_types_and_invalid_node` | No | Solo biblioteca |
-| H06 Distribución | `h06_poisson_and_cost` | No | Solo biblioteca |
-| H07 Cuerdas, telas y granos | `h07_pbd_rope_cloth_grains` | No | Solo biblioteca |
+| H01 Emisores | `h01_determinism_and_density` | Sí: punto, superficie o máscara pintada; cambia la simulación de «Partículas» | Verificado |
+| H02 Atributos por partícula | `h02_stable_ids_and_inspection` | Sí: seguir una partícula 10 pasos (tiempo, edad, altura, velocidad, tamaño) | Verificado |
+| H03 Fuerzas y campos | `h03_forces_and_field` | Sí: gravedad, arrastre, viento y vórtice; dibujo del campo | Verificado |
+| H04 Colisión y eventos | `h04_bounce_events_secondary` | Sí: suelo plano o malla, salpicaduras y registro del primer choque (objeto, punto, normal, instante) | Verificado |
+| H05 Grafo procedural | `h05_graph_types_and_invalid_node` | Sí: ejecuta la simulación como grafo y señala el primer nodo con un valor no válido | Verificado |
+| H06 Distribución | `h06_poisson_and_cost` | Sí: siembra con distancia mínima y coste en instancias frente a horneado | Verificado |
+| H07 Cuerdas, telas y granos | `h07_pbd_rope_cloth_grains` | Sí: simula y dice cómo se exporta | Verificado |
 | H08 Humo y fuego | `h08_smoke_fire_capture_atlas` | Sí: humo capturado a flipbook | Verificado |
-| H09 Fragmentación | `h09_voronoi_fracture` | No | Solo biblioteca |
+| H09 Fragmentación | `h09_voronoi_fracture` | Sí: fragmentos, grupos, triángulos y volumen | Verificado |
 | H10 Variantes por lotes | `h10_variant_sweep` | Sí | Verificado |
-| H11 Caché temporal | `h11_cache_invalidation` | No | Solo biblioteca |
+| H11 Caché temporal | `h11_cache_invalidation` | Sí: añadir viento en un segundo invalida solo lo posterior y recalcula lo justo | Verificado |
 | H12 Flipbooks | `h12_flipbook_particles_atlas_png_playback`, `h12_layouts_limits_and_edge_warnings` | Sí | Verificado |
-| C01 Máscara que emite | `c01_mask_feeds_emitter_and_budgeted_points` | No | Solo biblioteca |
-| C02 Contactos a desgaste | `c02_hinge_contacts_become_editable_wear_layer` | No | Solo biblioteca |
-| C03 Efecto entre rigs | `c03_intent_transfers_with_score_and_acceptance` | No | Solo biblioteca |
+| C01 Máscara que emite | `c01_mask_feeds_emitter_and_budgeted_points` | Sí: puntos para Studio según presupuesto; «usar como emisor» conecta con H01 | Verificado |
+| C02 Contactos a desgaste | `c02_hinge_contacts_become_editable_wear_layer` | Sí: simula la puerta y añade el desgaste como capa editable | Verificado |
+| C03 Efecto entre rigs | `c03_intent_transfers_with_score_and_acceptance` | Sí: sugiere sockets del rig de la escena (o uno R15 de ejemplo) y permite aceptar | Verificado |
 | C04 Efectos en marcas | `c04_marker_fx.rs` (7 pruebas, incluido el controlador Luau) | Sí: Efectos → Propuestas | Verificado (falta Studio) |
-| C05 Original frente a jugable | `c05_compare_same_clock_and_studio_slot` | No | Solo biblioteca |
-| C06 Procedencia | `c06_provenance_lists_exact_regeneration` | No | Solo biblioteca |
+| C05 Original frente a jugable | `c05_compare_same_clock_and_studio_slot` | Sí: compara con el mismo reloj y semilla; falta la captura desde Studio | Verificado |
+| C06 Procedencia | `c06_provenance_lists_exact_regeneration` | Sí: rastrea el proyecto abierto y dice qué se regenera al retocar cada recurso | Verificado |
 | C07 Reducir coste | `c07_picks_cheapest_variant_keeping_trait` | Sí; también `propuestas reducir` y MCP | Verificado |
 | C08 Recetas por complementos y MCP | `c08_registry_and_mcp_seed_trials` | Sí; también `propuestas semillas` y MCP | Verificado |
 
-**Conclusión:** no falta ninguna implementación de los catálogos, pero 16 de las 30 filas no tienen control en la ventana (dos de ellas, M05 y M07, sí en la línea de órdenes). Otras 4 lo tienen solo en parte (M03, H01, H03 y H04). Según la regla de cierre de la auditoría («accesible por la entrada prometida»), quedan abiertas. Es el siguiente bloque de trabajo P1: dar entrada en el panel Efectos a M04–M08, H02, H05–H07, H09, H11, C01–C03, C05 y C06, y completar M03, H01, H03 y H04.
+**Conclusión (actualizada en el tercer tramo):** las 30 filas tienen implementación, prueba de biblioteca y entrada en la ventana. Las 20 entradas añadidas están en `apps/desktop/src/fxpanel/lab.rs` y se prueban pulsando sus controles reales: `texture_tools_m03_to_m08_work_from_the_window_and_are_saved`, `simulation_tools_h01_to_h11_work_from_the_window` y `own_functions_c01_c02_c03_c05_c06_work_from_the_window`. Solo C04 y C05 conservan una parte pendiente, que necesita Studio real.
 
 ## Segundo tramo: defectos corregidos el 8-12-2026
 
@@ -92,3 +92,68 @@ Cada fila tiene una prueba propia con su identificador en el nombre. Archivos: `
 | D-06 (§4) | Corregido · P1 | El ajuste «Puerto del puente» dice que se usa al abrir el siguiente proyecto, pero solo se leía al arrancar la aplicación. | `apps/desktop/src/settings.rs` · `apply_changes`. | `a_new_port_is_used_by_the_next_project_without_restarting` |
 
 **Revisión de controles (§4 y paso 5 de la auditoría):** los 7 ajustes de Configuración se usan fuera de su ventana. Las 49 acciones de la cinta y de la paleta de órdenes (`apps/desktop/src/shell.rs`) tienen quien las ejecute. No hay botones cuyo clic se descarte.
+
+## Tercer tramo: entradas en la ventana para los catálogos
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-07 (F14, F18, F27) | Corregido · P1 | 16 funciones de los catálogos no tenían control en la ventana y otras 4 lo tenían a medias. | Tres secciones nuevas en Efectos: «Laboratorio de texturas», «Simulación avanzada» y «Funciones propias». Trabajan sobre la receta y la simulación reales del panel. Los ajustes nuevos se guardan en `effects/laboratorio.json`. | Las tres pruebas de ventana citadas arriba. |
+| D-08 (F28) | Corregido · P1 | Al escribirlas, la comprobación de accesibilidad de las pruebas detectó desplegables y un campo de texto sin nombre accesible. | Cada control lleva una etiqueta que un lector de pantalla puede anunciar. | Las pruebas fallan si falta un nombre accesible. |
+| D-09 | Corregido · P2 | La marca «✔» no existe en las fuentes de la aplicación y se vería como un cuadro vacío. | Sustituida por el texto «Aceptada:». Se revisaron los demás símbolos especiales de la interfaz: tienen fuente. | Las pruebas fallan si falta un carácter. |
+
+## Revisión del informe de faltantes
+
+Contraste de `docs/auditoria/Creativity_Informe_de_Faltantes.md` (escrito sin acceso al código) con el repositorio a fecha de este registro. «Cerrado» significa que hay una prueba automática que lo demuestra. «Bloqueado» significa que necesita algo que no hay en este equipo.
+
+### §1 · Faltantes confirmados
+
+| Falta según el informe | Estado | Evidencia o requisito |
+|---|---|---|
+| Identificar la versión evaluada | Cerrado | Resumen de este registro: repositorio, comando de arranque, ejecutable e instalador. |
+| Resultados de las pruebas funcionales | Cerrado en local | Filas P0, catálogos M/H/C y defectos D-01 a D-09. Batería completa: 471 pruebas aprobadas, ninguna fallida. |
+| Sincronización real con Studio | Bloqueado | Probada con un Studio simulado por HTTP (recorrido HUD, reenvío sin confirmación, conflictos). Falta Studio real. |
+| Medir el modo ligero | Bloqueado | No hay equipo de referencia (8 GB, iGPU) ni medidor automático en `scripts/`. |
+| Validar la distribución Windows | Bloqueado | El MSI se genera; falta instalarlo en un Windows limpio. |
+
+### §2 · Orden de cierre para una versión utilizable
+
+| Paso | Estado | Evidencia |
+|---|---|---|
+| 1 · Arranque, guardado y recuperación (F01–F04, F29, T06) | Cerrado | Filas F01–F04 y F29; D-01, D-02, D-04 y D-05. |
+| 2 · Diseño visual ↔ Luau (F06–F07, T01) | Cerrado | `hundred_alternating_edits_keep_ids_and_comments`, `code_goes_both_ways_and_errors_change_nothing`, recorrido HUD. |
+| 3 · Exportación a Roblox (F19–F20, T01) | Cerrado en local; Play en Studio bloqueado | `emitted_code_is_real_luau`, `module_runs_in_luau`, recorrido HUD con Studio simulado. |
+| 4 · Reenvío, conflicto y deshacer (F20–F21, T02) | Cerrado en local; Studio real bloqueado | `a_batch_applied_without_confirmation_is_not_duplicated_after_a_restart`, `concurrent_edit_is_a_conflict`, `conflict_can_be_kept_as_a_hidden_copy`. La persistencia que el informe llama «dependencia crítica» está en `journal/sync-<lugar>.json`. |
+| 5 · Uso en un PC limpio (F28–F30, T07) | Bloqueado | Necesita un Windows sin Rust. |
+
+### §3 · Plan completo por áreas
+
+| Área | Estado | Evidencia en el código | Lo que falta |
+|---|---|---|---|
+| Interfaz, configuración y propiedades (F05–F08, F28, F32) | Parcial | `token_change_updates_bound_properties_in_one_step`, `tokens_bind_by_type_and_follow_modes`, `missing_or_broken_settings_fall_back_to_defaults`, `untouched_tsx_round_trips_with_no_changes`, `simple_tsx_edits_become_commands`. Los paneles se redimensionan y se muestran u ocultan desde Ver → Paneles. | Paneles que se puedan desacoplar y recolocar libremente. Edición de varias selecciones con valores mixtos en el inspector de interfaz. Escala de Windows al 150 y 200 % (revisión manual). |
+| Diseño gráfico y recursos (F09–F10) | Parcial | `imports_shapes_styles_and_reports_the_rest`, `export_reads_back_the_same_picture`, `text_follows_a_curve`, `masks_clip_only_what_is_above`, `decodes_all_color_types_to_rgba`, `graphics_are_edited_and_their_uses_updated`, `import_dedupes_by_content_and_searches`. | Prueba de mover una textura compartida por dos modelos y comprobar que las dos referencias se recuperan. |
+| Escena, modelado y render (F11–F13) | Cerrado en local | `glb_round_trip_keeps_geometry_and_material`, `rigid_part_is_separated_from_scale_and_mirror`, `reimport_keeps_sockets_overrides_and_deletions`, `grouping_and_pivots_leave_the_world_alone`, `extruding_faces_keeps_the_mesh_closed`, `every_scene_panel_renders_and_the_camera_moves`. | — |
+| Animator, relaciones y física (F15, F17, T03) | Cerrado en local | `a_rig_is_posed_with_its_handles_and_each_drag_is_one_undo_step`, `templates_are_valid_rigs_at_rest_on_the_floor` (R6 y R15), `parts_follow_their_joints_and_props_follow_their_welds`, `motor_relation_holds_on_an_asymmetric_rig`, `studio_previews_compares_and_receives_the_clip`. | Recibir el clip en Studio real. |
+| Vídeo, imágenes y audio (F16, T05) | Cerrado en local | `videos_are_edited_exported_and_cancelled`, `exports_run_apart_show_progress_and_can_be_cancelled`, `cancelling_leaves_nothing_and_keeps_what_was_there`, `a_video_is_made_and_exported_without_the_app`. | Comparar a mano la sincronía de audio de una exportación larga. |
+| Texturizado (F14, M01–M10, T04) | Cerrado | Las 10 filas M con prueba de biblioteca y entrada en la ventana. | Ver los mapas exportados dentro de Studio. |
+| Partículas y simulación (F18, H01–H12, T04) | Cerrado en local | Las 12 filas H con prueba de biblioteca y entrada en la ventana. | Reproducir en Studio. |
+| Funciones propias (F27, C01–C08, T04) | Cerrado en local | Las 8 filas C con prueba de biblioteca y entrada en la ventana. | C04 y C05 en Studio real. |
+| Publicación y herramientas externas (F22–F25, T08) | Parcial | `writes_refused_while_desktop_holds_the_project` (un único escritor), `owner_keys`, `example_extension_respects_versions_and_permissions`, `client_handshakes_lists_tools_and_calls_over_stdio`, `handshake_and_tool_list`, `rejects_browser_origin_and_missing_token`. | Rojo: solo se evita su puerto; no hay intercambio con proyectos Rojo. Publicar recursos en Roblox requiere una cuenta y Studio. |
+| Otros motores y módulos futuros (F26, F31) | Parcial | `registered` y `scripts_and_scene` (destinos de motor), `foreign_files_need_blender_and_never_run_their_scripts`, `glb_round_trip_keeps_geometry_and_material`. El paquete `crates/inference` es opcional. | Escena patrón importada en cada motor anunciado, con la tabla de pérdidas. |
+
+### Siguiente orden de trabajo
+
+1. **Con Studio** (lo que más decide la primera versión): T01 tramo Studio, T02, F20–F23, C04 y C05. Instrucciones en «Pruebas bloqueadas».
+2. **Con un Windows limpio:** T07 y F30 con el `dist/Creativity.msi` de esta revisión.
+3. **Código que todavía se puede escribir aquí, sin hardware ni Studio:**
+   - Reubicar un recurso compartido y que sus referencias le sigan (F10).
+   - Valores mixtos al editar varias selecciones en el inspector de interfaz (F07).
+   - Un medidor reproducible de memoria, FPS y latencia en `scripts/`, para que la medición del §7 solo necesite el equipo de referencia.
+   - Intercambio con proyectos Rojo (F24), si sigue en el alcance de la primera versión.
+4. **Revisión manual:** dos monitores, escalado al 150 y 200 %, y foco por teclado.
+
+## Limpieza del 8-12-2026
+
+- Quitadas cuatro dependencias que el código no usaba: `uuid` en `creativity-sync` y, solo en pruebas, `creativity-session` en `creativity-animation` y `creativity-timeline`, y `creativity-roblox` en `creativity-bridge`.
+- El vídeo renderizado `assets/brand/promo/remotion/out/Creativity-motion.mp4` (17 MB) deja de estar en git: se regenera con `npm run render`. El archivo sigue en disco.
+- Los zips de entrega (`*.zip`) quedan fuera de git.
+- Los tres documentos de Codex y GPT pasan de la raíz a `docs/auditoria/`.

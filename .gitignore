@@ -3,3 +3,6 @@ dist/
 *.creativity-tmp
 node_modules/
 *.wixpdb
+*.zip
+assets/brand/promo/tmp/
+assets/brand/promo/remotion/out/
