@@ -196,3 +196,13 @@ Fallos encontrados por las pruebas y corregidos: el botón «Presentar» llevaba
 
 Pendiente del bloque: conectores dibujados sobre el lienzo, estados al pasar el ratón que se deshacen solos, y probar el LocalScript en Studio.
 
+## Bloque 3 del objetivo: render como Blender, primera parte (9-12-2026)
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-25 (§render) | Corregido · P1 | Fuera de los objetos, el trazador solo veía un color de fondo: no había cielo ni iluminación por imagen. | `crates/native/src/look.rs`: `Environment` (cielo de día con sol, o mapa equirrectangular `.hdr`, PNG o JPEG, con intensidad y giro). Los rayos que escapan lo ven y los rebotes iluminan con él; con solo luz directa tiñe la luz ambiente. | `a_sky_lights_the_scene_and_a_map_turns_with_its_rotation` |
+| D-26 (§render) | Corregido · P1 | Todo salía nítido y las luces fuertes se quemaban en blanco. | Profundidad de campo por lente delgada (`TraceOptions::aperture` y `focus`, 0 = el punto que mira la cámara). Exposición en pasos y curva fílmica (ajuste ACES) al revelar; cambiar la exposición revela de nuevo sin volver a trazar. | `a_wide_aperture_blurs_what_is_out_of_focus` (enfoca cerca y lejos y comprueba que se desenfoca lo otro), `the_filmic_curve_keeps_highlights_that_standard_clips` |
+| D-27 (§render) | Corregido · P1 | No se podían componer los renders por capas. | `render_passes` devuelve también color base, normales y profundidad; «Guardar pasadas…» escribe tres PNG. Panel Efectos → Render por CPU: alrededor (color, cielo, HDRI), intensidad, giro, exposición, curva fílmica, apertura y distancia de enfoque. | `passes_give_depth_normals_and_colour`, `a_sky_render_is_developed_again_and_its_passes_saved` |
+
+Pendiente del bloque: vista renderizada progresiva dentro de la ventana 3D, desenfoque de movimiento, animaciones a vídeo, materiales por nodos. Con un HDRI, la luz del entorno llega solo por los rebotes (sin muestreo por importancia), así que necesita más muestras que un cielo.
+

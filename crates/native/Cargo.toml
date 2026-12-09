@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 png = "0.18"
+image = { version = "0.25", default-features = false, features = ["hdr", "png", "jpeg"] }
 creativity-scene.workspace = true
 creativity-document.workspace = true
 creativity-core.workspace = true

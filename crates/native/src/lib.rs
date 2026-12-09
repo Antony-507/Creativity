@@ -1,6 +1,7 @@
 //! Núcleo en C y ensamblador con ABI C y render por CPU (plan §10).
 //! `ffi` mirrors `c/creativity.h`; the rest are safe wrappers plus the offline renderer.
 
+pub mod look;
 pub mod render;
 mod convert;
 

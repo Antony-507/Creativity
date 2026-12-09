@@ -160,6 +160,8 @@ pub struct Scene {
     pub lights: Vec<Light>,
     pub ambient: V3,
     pub background: V3,
+    /// Sky or HDRI seen and lit by in place of `background`.
+    pub environment: Option<crate::look::Environment>,
     pub textures: Vec<Texture>,
     /// Texture maps by material index.
     pub maps: HashMap<u32, MaterialMaps>,
@@ -602,10 +604,14 @@ pub struct TraceOptions {
     pub denoise_radius: u32,
     /// Samples per pixel added per progressive pass.
     pub pass_samples: u32,
+    /// Lens radius in world units for depth of field; 0 = everything sharp.
+    pub aperture: f32,
+    /// Distance in focus; 0 = the camera's target.
+    pub focus: f32,
 }
 
 impl Default for TraceOptions {
-    fn default() -> Self { TraceOptions { bounces: 4, rr_depth: 2, clamp: 10.0, denoise: false, denoise_radius: 3, pass_samples: 1 } }
+    fn default() -> Self { TraceOptions { bounces: 4, rr_depth: 2, clamp: 10.0, denoise: false, denoise_radius: 3, pass_samples: 1, aperture: 0.0, focus: 0.0 } }
 }
 
 impl TraceOptions {
@@ -613,8 +619,9 @@ impl TraceOptions {
     pub fn direct() -> Self { TraceOptions { bounces: 0, clamp: 0.0, ..Default::default() } }
 }
 
-/// One camera sample: (radiance, first-hit albedo, first-hit normal).
-fn radiance(w: &World, ray: Ray, o: &TraceOptions, rng: &mut Rng) -> (V3, V3, V3) {
+/// One camera sample: (radiance, first-hit albedo, first-hit normal,
+/// first-hit distance or infinity).
+fn radiance(w: &World, ray: Ray, o: &TraceOptions, rng: &mut Rng) -> (V3, V3, V3, f32) {
     let sc = w.scene;
     let mut l = V3::default();
     let mut thr = V3(1.0, 1.0, 1.0);
@@ -625,16 +632,18 @@ fn radiance(w: &World, ray: Ray, o: &TraceOptions, rng: &mut Rng) -> (V3, V3, V3
     // already got them from NEE.
     let mut specular = true;
     let mut first: Option<(V3, V3)> = None;
+    let mut first_t = f32::INFINITY;
     loop {
         let h = w.trace(&ray, f32::MAX, false);
         if specular { l = l + thr.mulv(area_hit(sc, &ray, h.map_or(f32::MAX, |h| h.t))); }
         let Some(h) = h else {
-            l = l + thr.mulv(sc.background);
-            if first.is_none() { first = Some((sc.background, V3::default())); }
+            let bg = sc.environment.as_ref().map_or(sc.background, |e| e.radiance(ray.d));
+            l = l + thr.mulv(bg);
+            if first.is_none() { first = Some((bg, V3::default())); }
             break;
         };
         let s = surface(w, &ray, &h);
-        if first.is_none() { first = Some((s.base, s.n)); }
+        if first.is_none() { first = Some((s.base, s.n)); first_t = h.t; }
         if events < 24 {
             if let Some((dir, org, tint)) = specular_event(&s, ray.d, rng) {
                 events += 1;
@@ -694,7 +703,7 @@ fn radiance(w: &World, ray: Ray, o: &TraceOptions, rng: &mut Rng) -> (V3, V3, V3
     }
     if o.clamp > 0.0 { l = V3(l.0.min(o.clamp), l.1.min(o.clamp), l.2.min(o.clamp)); }
     let (albedo, normal) = first.unwrap_or_default();
-    (l, albedo, normal)
+    (l, albedo, normal, first_t)
 }
 
 // ---------- Driver ----------
@@ -852,6 +861,41 @@ pub fn render_progressive(
     progress: &(dyn Fn(usize, usize) + Sync),
     on_pass: &mut dyn FnMut(&RenderImage, u32) -> bool,
 ) -> Result<RenderImage, RenderError> {
+    render_passes(scene, cam, s, o, cancel, progress, on_pass).map(|(img, _)| img)
+}
+
+/// The image's separate layers, for compositing: base colour and normals of
+/// what each pixel first sees, and its distance from the camera.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Passes {
+    pub albedo: RenderImage,
+    /// Unit normals mapped to 0..1 colour.
+    pub normal: RenderImage,
+    /// Distance along the view ray; infinity where nothing was hit.
+    pub depth: Vec<f32>,
+}
+
+impl Passes {
+    /// Depth as a grey picture: near is white, far is black, nothing is clear.
+    pub fn depth_image(&self, width: u32, height: u32) -> RenderImage {
+        let finite = self.depth.iter().copied().filter(|d| d.is_finite());
+        let (near, far) = finite.fold((f32::MAX, 0.0f32), |(a, b), d| (a.min(d), b.max(d)));
+        let span = (far - near).max(1e-6);
+        let rgba = self.depth.iter().flat_map(|d| if d.is_finite() { let g = 1.0 - (d - near) / span; [g, g, g, 1.0] } else { [0.0; 4] }).collect();
+        RenderImage { width, height, rgba }
+    }
+}
+
+/// As [`render_progressive`], also returning the [`Passes`].
+pub fn render_passes(
+    scene: &Scene,
+    cam: &Camera,
+    s: &RenderSettings,
+    o: &TraceOptions,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(usize, usize) + Sync),
+    on_pass: &mut dyn FnMut(&RenderImage, u32) -> bool,
+) -> Result<(RenderImage, Passes), RenderError> {
     if s.width == 0 || s.height == 0 || s.samples == 0 || s.tile == 0 || o.pass_samples == 0 {
         return Err(RenderError::BadSettings);
     }
@@ -867,8 +911,11 @@ pub fn render_progressive(
     let up = right.cross(fwd);
     let half = (cam.fov_y_deg.to_radians() * 0.5).tan();
     let aspect = w as f32 / h as f32;
-    // Sums per pixel: color, albedo, normal.
+    // Thin lens: rays start across the aperture and meet on the focal plane.
+    let focus = if o.focus > 0.0 { o.focus } else { (cam.target - cam.pos).len().max(1e-3) };
+    // Sums per pixel: color, albedo, normal; nearest depth.
     let acc = Mutex::new((vec![V3::default(); w * h], vec![V3::default(); w * h], vec![V3::default(); w * h]));
+    let depth = Mutex::new(vec![f32::INFINITY; w * h]);
     let done = AtomicUsize::new(0);
     let threads = if s.threads == 0 {
         std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
@@ -890,22 +937,34 @@ pub fn render_progressive(
                     let (x0, y0) = ((k % tx) * ts, (k / tx) * ts);
                     let (x1, y1) = ((x0 + ts).min(w), (y0 + ts).min(h));
                     let mut buf = Vec::with_capacity((x1 - x0) * (y1 - y0));
+                    let mut near = Vec::with_capacity((x1 - x0) * (y1 - y0));
                     for y in y0..y1 {
                         for x in x0..x1 {
                             let pix = hash(s.seed ^ hash(((y as u64) << 32) | x as u64));
                             let (mut c, mut a, mut n) = (V3::default(), V3::default(), V3::default());
+                            let mut z = f32::INFINITY;
                             for si in k0..k1 {
                                 let mut rng = Rng(hash(pix ^ hash(si as u64 + 0x9e37)) | 1);
                                 let px = ((x as f32 + rng.next()) / w as f32 * 2.0 - 1.0) * half * aspect;
                                 let py = (1.0 - (y as f32 + rng.next()) / h as f32 * 2.0) * half;
-                                let ray = Ray::new(cam.pos, (fwd + right * px + up * py).norm());
-                                let (lc, la, ln) = radiance(&world, ray, o, &mut rng);
+                                let dir = (fwd + right * px + up * py).norm();
+                                let ray = if o.aperture > 0.0 {
+                                    let (r, phi) = (rng.next().sqrt() * o.aperture, rng.next() * 2.0 * PI);
+                                    let origin = cam.pos + right * (r * phi.cos()) + up * (r * phi.sin());
+                                    let target = cam.pos + dir * (focus / dir.dot(fwd).max(1e-4));
+                                    Ray::new(origin, (target - origin).norm())
+                                } else {
+                                    Ray::new(cam.pos, dir)
+                                };
+                                let (lc, la, ln, lz) = radiance(&world, ray, o, &mut rng);
+                                z = z.min(lz);
                                 let lc = if lc.0.is_finite() && lc.1.is_finite() && lc.2.is_finite() { lc } else { V3::default() };
                                 c = c + lc;
                                 a = a + la;
                                 n = n + ln;
                             }
                             buf.push((c, a, n));
+                            near.push(z);
                         }
                     }
                     {
@@ -918,6 +977,16 @@ pub fn render_progressive(
                                 g.0[i] = g.0[i] + *c;
                                 g.1[i] = g.1[i] + *a;
                                 g.2[i] = g.2[i] + *n;
+                            }
+                        }
+                    }
+                    {
+                        let mut d = depth.lock().unwrap();
+                        let mut it = near.iter();
+                        for y in y0..y1 {
+                            for x in x0..x1 {
+                                let i = y * w + x;
+                                d[i] = d[i].min(*it.next().unwrap());
                             }
                         }
                     }
@@ -934,8 +1003,13 @@ pub fn render_progressive(
     }
     let g = acc.into_inner().unwrap();
     let img = average(&g, spp);
-    if !o.denoise { return Ok(img); }
     let k = 1.0 / spp as f32;
     let f = Features { albedo: g.1.iter().map(|a| *a * k).collect(), normal: g.2.iter().map(|n| n.norm()).collect() };
-    Ok(denoise_bilateral(&img, &f, o.denoise_radius))
+    let passes = Passes {
+        albedo: RenderImage { width: s.width, height: s.height, rgba: f.albedo.iter().flat_map(|c| [c.0, c.1, c.2, 1.0]).collect() },
+        normal: RenderImage { width: s.width, height: s.height, rgba: f.normal.iter().flat_map(|n| [n.0 * 0.5 + 0.5, n.1 * 0.5 + 0.5, n.2 * 0.5 + 0.5, 1.0]).collect() },
+        depth: depth.into_inner().unwrap(),
+    };
+    if !o.denoise { return Ok((img, passes)); }
+    Ok((denoise_bilateral(&img, &f, o.denoise_radius), passes))
 }

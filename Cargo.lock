@@ -1251,6 +1251,7 @@ dependencies = [
  "creativity-document",
  "creativity-graphics",
  "creativity-scene",
+ "image",
  "png",
 ]
 

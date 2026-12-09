@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::theme;
 use creativity_document::{Document, DocumentKind};
 use creativity_jobs::{JobId, JobState, Jobs};
+use creativity_native::look as nr_look;
 use creativity_native::render as nr;
 use creativity_particles as pt;
 use creativity_particles::flipbook as fb;
@@ -141,7 +142,19 @@ pub struct FxUi {
     bounces: u32,
     denoise: bool,
     denoise_radius: u32,
-    render: Option<Task<Result<nr::RenderImage, String>>>,
+    /// What surrounds the scene: 0 its background colour, 1 a sky, 2 an HDRI.
+    pub env: usize,
+    pub hdri: Option<std::path::PathBuf>,
+    pub env_intensity: f32,
+    pub env_rotation: f32,
+    pub exposure: f32,
+    pub filmic: bool,
+    pub aperture: f32,
+    pub focus: f32,
+    /// The develop settings the shown texture was made with.
+    developed: Option<(f32, bool)>,
+    render: Option<Task<Result<(nr::RenderImage, nr::Passes), String>>>,
+    passes: Option<nr::Passes>,
     render_pass: Arc<Mutex<Option<(nr::RenderImage, u32)>>>,
     render_info: String,
     rendered: Option<(nr::RenderImage, TextureHandle, u32)>,
@@ -226,7 +239,17 @@ impl Default for FxUi {
             bounces: 2,
             denoise: true,
             denoise_radius: 3,
+            env: 1,
+            hdri: None,
+            env_intensity: 1.0,
+            env_rotation: 0.0,
+            exposure: 0.0,
+            filmic: true,
+            aperture: 0.0,
+            focus: 0.0,
+            developed: None,
             render: None,
+            passes: None,
             render_pass: Default::default(),
             render_info: String::new(),
             rendered: None,
@@ -864,6 +887,65 @@ fn document_scene(app: &App) -> Result<(nr::Scene, nr::Camera, String), String> 
     Ok((cs.scene, cs.camera, info))
 }
 
+fn develop(fx: &FxUi) -> nr_look::Develop {
+    nr_look::Develop { exposure: fx.exposure, tone: if fx.filmic { nr_look::ToneMap::Filmic } else { nr_look::ToneMap::Standard } }
+}
+
+/// The sky or HDRI chosen, at its intensity; `None` for the plain background.
+fn environment(fx: &FxUi) -> Result<Option<nr_look::Environment>, String> {
+    Ok(match fx.env {
+        1 => Some(match nr_look::Environment::day() {
+            nr_look::Environment::Sky { zenith, horizon, ground, sun_dir, sun } => {
+                let k = fx.env_intensity;
+                nr_look::Environment::Sky { zenith: zenith * k, horizon: horizon * k, ground: ground * k, sun_dir, sun: sun * k }
+            }
+            other => other,
+        }),
+        2 => {
+            let path = fx.hdri.as_ref().ok_or("Elige primero una imagen HDRI (.hdr) o una foto panorámica")?;
+            Some(nr_look::Environment::load(path, fx.env_intensity, fx.env_rotation.to_radians())?)
+        }
+        _ => None,
+    })
+}
+
+const SURROUNDINGS: [&str; 3] = ["Color de fondo", "Cielo de día", "Imagen HDRI"];
+
+/// What surrounds the scene, exposure and curve, and the lens.
+fn look_controls(ui: &mut Ui, fx: &mut FxUi) {
+    ui.separator();
+    ui.horizontal(|ui| {
+        let l = ui.label("Alrededor").id;
+        egui::ComboBox::from_id_salt("entorno")
+            .selected_text(SURROUNDINGS[fx.env.min(2)])
+            .show_ui(ui, |ui| {
+                for (i, n) in SURROUNDINGS.iter().enumerate() {
+                    ui.selectable_value(&mut fx.env, i, *n);
+                }
+            })
+            .response
+            .labelled_by(l);
+    });
+    if fx.env == 2 {
+        ui.horizontal(|ui| {
+            if ui.button("Elegir HDRI…").clicked() {
+                if let Some(p) = rfd::FileDialog::new().set_title("Imagen de entorno").add_filter("HDRI o foto panorámica", &["hdr", "png", "jpg", "jpeg"]).pick_file() {
+                    fx.hdri = Some(p);
+                }
+            }
+            ui.label(muted(fx.hdri.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "ninguna elegida".into())));
+        });
+        ui.add(egui::Slider::new(&mut fx.env_rotation, -180.0..=180.0).text("Giro del entorno").suffix("°"));
+    }
+    if fx.env > 0 {
+        ui.add(egui::Slider::new(&mut fx.env_intensity, 0.0..=8.0).text("Intensidad del entorno")).on_hover_text("El entorno ilumina la escena con los rebotes de luz");
+    }
+    ui.add(egui::Slider::new(&mut fx.exposure, -4.0..=4.0).text("Exposición").suffix(" pasos"));
+    ui.checkbox(&mut fx.filmic, "Curva fílmica").on_hover_text("Las luces fuertes se suavizan y conservan su color en vez de quemarse en blanco");
+    ui.add(egui::Slider::new(&mut fx.aperture, 0.0..=2.0).text("Apertura")).on_hover_text("0 = todo nítido; con más apertura se desenfoca lo que está lejos de la distancia de enfoque");
+    ui.add_enabled(fx.aperture > 0.0, egui::Slider::new(&mut fx.focus, 0.0..=200.0).text("Distancia de enfoque")).on_hover_text("0 = enfoca el punto al que mira la cámara");
+}
+
 fn render(app: &mut App, ui: &mut Ui) {
     let has_scene = scene_doc(app).is_some();
     let mut start: Option<bool> = None;
@@ -879,6 +961,7 @@ fn render(app: &mut App, ui: &mut Ui) {
             ui.checkbox(&mut fx.denoise, "Quitar ruido");
             ui.add_enabled(fx.denoise, egui::Slider::new(&mut fx.denoise_radius, 1..=8).text("Radio"));
         });
+        look_controls(ui, fx);
         ui.horizontal(|ui| {
             let idle = fx.render.is_none();
             if ui.add_enabled(idle && has_scene, egui::Button::new("Renderizar escena")).on_disabled_hover_text("Abre o crea una escena 3D").clicked() {
@@ -892,12 +975,22 @@ fn render(app: &mut App, ui: &mut Ui) {
     let mut msg: Option<(String, bool)> = None;
     if let Some(real) = start {
         let built = if real { document_scene(app) } else { Ok({ let (s, c) = example_scene(); (s, c, "Escena de ejemplo".to_string()) }) };
+        let built = built.and_then(|(mut scene, cam, info)| {
+            if let Some(env) = environment(&app.fx)? {
+                if app.fx.bounces == 0 {
+                    // Direct light only: the surroundings still tint the shadows.
+                    scene.ambient = env.average() * 0.5;
+                }
+                scene.environment = Some(env);
+            }
+            Ok((scene, cam, info))
+        });
         match built {
             Err(e) => msg = Some((e, true)),
             Ok((scene, cam, info)) => {
                 let fx = &mut app.fx;
                 let s = nr::RenderSettings { width: fx.rsize[0], height: fx.rsize[1], samples: fx.samples, ..Default::default() };
-                let o = nr::TraceOptions { bounces: fx.bounces, denoise: fx.denoise, denoise_radius: fx.denoise_radius, pass_samples: (fx.samples / 16).max(1), ..Default::default() };
+                let o = nr::TraceOptions { bounces: fx.bounces, denoise: fx.denoise, denoise_radius: fx.denoise_radius, pass_samples: (fx.samples / 16).max(1), aperture: fx.aperture, focus: fx.focus, ..Default::default() };
                 let pass = fx.render_pass.clone();
                 *pass.lock().unwrap_or_else(|p| p.into_inner()) = None;
                 fx.render_info = info;
@@ -910,7 +1003,7 @@ fn render(app: &mut App, ui: &mut Ui) {
                         d.store(a, Ordering::Relaxed);
                         t.store(b, Ordering::Relaxed);
                     };
-                    nr::render_progressive(&scene, &cam, &s, &o, c, &progress, &mut on_pass).map_err(|e| match e {
+                    nr::render_passes(&scene, &cam, &s, &o, c, &progress, &mut on_pass).map_err(|e| match e {
                         nr::RenderError::Cancelled => "Render cancelado".to_string(),
                         e => format!("No se pudo renderizar: {e}"),
                     })
@@ -927,19 +1020,30 @@ fn render(app: &mut App, ui: &mut Ui) {
         progress_row(ui, jobs, t);
         let pass = fx.render_pass.lock().ok().and_then(|mut g| g.take());
         if let Some((img, n)) = pass {
-            let tex = texture(ui, "fx-render", img.width, img.height, &img.to_srgb8());
+            let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(fx)));
             fx.rendered = Some((img, tex, n));
+            fx.developed = Some((fx.exposure, fx.filmic));
         }
         if let Some(r) = t.take(jobs) {
             fx.render = None;
             match r.and_then(|r| r) {
-                Ok(img) => {
-                    let tex = texture(ui, "fx-render", img.width, img.height, &img.to_srgb8());
+                Ok((img, passes)) => {
+                    let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(fx)));
                     fx.rendered = Some((img, tex, fx.samples));
+                    fx.developed = Some((fx.exposure, fx.filmic));
+                    fx.passes = Some(passes);
                 }
                 Err(e) => msg = Some((e.clone(), !e.contains("cancel"))),
             }
         }
+    }
+    // Exposure and the curve develop the same render again, without tracing.
+    if fx.developed.is_some_and(|d| d != (fx.exposure, fx.filmic)) {
+        let d = develop(fx);
+        if let Some((img, tex, _)) = &mut fx.rendered {
+            *tex = texture(ui, "fx-render", img.width, img.height, &img.developed(d));
+        }
+        fx.developed = Some((fx.exposure, fx.filmic));
     }
     if let Some((img, tex, n)) = &fx.rendered {
         let w = ui.available_width().min(img.width as f32);
@@ -948,10 +1052,20 @@ fn render(app: &mut App, ui: &mut Ui) {
         ui.label(muted(format!("{n}/{} muestras por píxel · {state}", fx.samples)));
         if fx.render.is_none() && ui.button("Guardar PNG…").clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("render.png").save_file() {
-                msg = Some(match img.save_png(&p) {
+                msg = Some(match img.save_developed(&p, develop(fx)) {
                     Ok(()) => (format!("Render guardado en {}", p.display()), false),
                     Err(e) => (format!("No se pudo guardar: {e}"), true),
                 });
+            }
+        }
+        if let (true, Some(passes)) = (fx.render.is_none(), &fx.passes) {
+            if ui.button("Guardar pasadas…").on_hover_text("Color base, normales y profundidad, cada una en su PNG, para componer después").clicked() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("render.png").save_file() {
+                    msg = Some(match passes.save(&p) {
+                        Ok(files) => (format!("{} pasadas guardadas junto a {}", files.len(), p.display()), false),
+                        Err(e) => (format!("No se pudieron guardar las pasadas: {e}"), true),
+                    });
+                }
             }
         }
     }
@@ -1576,6 +1690,52 @@ pub fn save_if_dirty(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sky lights the example scene, exposure develops it again without
+    /// tracing, and the passes go to three pictures.
+    #[test]
+    fn a_sky_render_is_developed_again_and_its_passes_saved() {
+        use egui_kittest::kittest::Queryable;
+        let (mut h, _d) = crate::ui_tests::window();
+        h.state_mut().left_tab = crate::app::LeftTab::Effects;
+        h.state_mut().show.left = true;
+        // After the panel has loaded the project's saved settings.
+        h.run_steps(2);
+        {
+            let fx = &mut h.state_mut().fx;
+            fx.rsize = [32, 24];
+            fx.samples = 4;
+            fx.bounces = 1;
+            fx.env = 1;
+        }
+        // The section sits below the window's edge: open it and press by accessibility.
+        h.get_by_label("Render por CPU").click_accesskit();
+        h.run_steps(2);
+        h.get_by_label("Escena de ejemplo").click_accesskit();
+        let start = std::time::Instant::now();
+        while h.state().fx.render.is_some() || h.state().fx.passes.is_none() {
+            assert!(start.elapsed() < Duration::from_secs(60), "the render finishes");
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (img, _, _) = h.state().fx.rendered.as_ref().unwrap();
+        let sky = img.rgba.as_chunks::<4>().0.iter().take(32).map(|p| p[2]).sum::<f32>() / 32.0;
+        assert!(sky > 0.2, "the top row shows the blue sky: {sky}");
+        assert_eq!((img.width, img.height), (32, 24));
+        assert_eq!(h.state().fx.developed, Some((0.0, true)));
+        h.state_mut().fx.exposure = 2.0;
+        h.run_steps(2);
+        assert_eq!(h.state().fx.developed, Some((2.0, true)), "developed again at the new exposure");
+        assert!(h.state().fx.render.is_none(), "without tracing again");
+        let dir = temp("pasadas");
+        let files = h.state().fx.passes.as_ref().unwrap().save(&dir.join("prueba.png")).unwrap();
+        assert_eq!(files.len(), 3);
+        assert!(files.iter().all(|f| f.exists()));
+        let depth = image::open(&files[2]).unwrap().to_rgba8();
+        let (bottom, top) = (depth.get_pixel(16, 23).0, depth.get_pixel(16, 0).0);
+        assert!(bottom[3] == 255 && (top[3] == 0 || top[0] < bottom[0]), "the floor at the bottom is nearer (lighter) than what is at the top: {bottom:?} {top:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("creativity-fx-{name}-{}", std::process::id()));
