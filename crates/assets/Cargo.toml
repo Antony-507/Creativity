@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 creativity-core.workspace = true
 creativity-document.workspace = true
+creativity-commands.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

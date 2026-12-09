@@ -4,6 +4,7 @@
 //! `.rbxmx` export through rbx-dom (fallback when Studio is not connected).
 
 mod export;
+pub mod rojo;
 mod schema;
 
 pub use export::{export_rbxmx, ATTR_NODE, ATTR_PROJECT};

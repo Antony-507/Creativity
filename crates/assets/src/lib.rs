@@ -11,8 +11,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub mod catalog;
 pub mod png;
+pub mod relocate;
 
 pub use catalog::{usages, AssetRecord, Catalog};
+pub use relocate::{all_references, broken, move_file, references, relocate, repair, retarget, Broken, Reference, RelocateReport};
 
 pub const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 const CRED_SERVICE: &str = "Creativity";

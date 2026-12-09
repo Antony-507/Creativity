@@ -24,8 +24,11 @@ mod gcanvas;
 mod gpanel;
 mod graphic;
 mod inspector;
+mod medir;
 mod png;
+mod relocate;
 mod ribbon;
+mod rojo;
 mod scanvas;
 mod scene;
 mod settings;
@@ -54,6 +57,15 @@ fn main() -> eframe::Result {
     } else {
         "Creativity"
     };
+    if let Some(mode) = medir::mode() {
+        let options = eframe::NativeOptions {
+            persistence_path: Some(std::env::temp_dir().join("creativity-medicion-estado")),
+            glow_options: eframe::egui_glow::GlowConfiguration { vsync: false, ..Default::default() },
+            viewport: egui::ViewportBuilder::default().with_title("Creativity (medición)").with_inner_size(medir::SIZE).with_resizable(false),
+            ..Default::default()
+        };
+        return eframe::run_native("Creativity", options, Box::new(|cc| Ok(Box::new(medir::Measure::new(cc, mode)))));
+    }
     let options = eframe::NativeOptions {
         persistence_path: state,
         viewport: egui::ViewportBuilder::default().with_title(title).with_inner_size([1440.0, 900.0]).with_min_inner_size([960.0, 600.0]).with_icon(brand::icon()),

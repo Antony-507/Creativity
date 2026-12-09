@@ -6,6 +6,7 @@ pub mod code;
 pub mod figma;
 pub mod layout;
 pub mod luau;
+pub mod merge;
 pub mod ops;
 pub mod rehearsal;
 pub mod templates;

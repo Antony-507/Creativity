@@ -227,6 +227,14 @@ impl Catalog {
         self.conn.query_row("SELECT owner FROM links WHERE remote_id=?1 LIMIT 1", params![remote_id as i64], |r| r.get(0)).optional().map_err(db_err)
     }
 
+    /// A file of the catalog now lives at another path. Its published links
+    /// follow it, so moving a file never uploads it again.
+    pub fn repath(&self, from: &str, to: &str) -> Result<(), String> {
+        self.conn.execute("UPDATE assets SET rel_path=?2 WHERE rel_path=?1", params![from, to]).map_err(db_err)?;
+        self.conn.execute("UPDATE links SET local_path=?2 WHERE local_path=?1", params![from, to]).map_err(db_err)?;
+        Ok(())
+    }
+
     pub fn put_link(&self, l: &AssetLink) -> Result<(), String> {
         self.conn.execute("INSERT OR REPLACE INTO links VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![l.source_hash, l.asset_type, l.owner, l.asset_id as i64, l.local_path, l.uploaded_at_unix as i64]).map_err(db_err)?;
         Ok(())

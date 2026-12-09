@@ -16,7 +16,9 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     if app.active.is_some() {
         return crate::gpanel::properties(app, ui);
     }
+    let count = app.selection().len();
     let title = match app.selected.as_ref().and_then(|s| app.open.as_ref()?.s.doc.get(s)) {
+        Some(_) if count > 1 => format!("Propiedades: {count} objetos"),
         Some(n) => format!("Propiedades: {} \"{}\"", n.class, n.name),
         None => "Propiedades".into(),
     };
@@ -36,6 +38,10 @@ fn inspector(app: &mut App, ui: &mut egui::Ui) {
         ui.label("Selecciona un objeto en el lienzo o en el Explorador.");
         return;
     };
+    let all = app.selection();
+    if all.len() > 1 {
+        return several(app, ui, &all);
+    }
     let Some(doc) = app.view_doc() else { return };
     let Some(node) = doc.get(&sel).cloned() else {
         return;
@@ -151,6 +157,71 @@ fn inspector(app: &mut App, ui: &mut egui::Ui) {
         for i in issues {
             ui.colored_label(theme::WARN, format!("{} {}", i.property.as_deref().unwrap_or(""), i.message));
         }
+    }
+}
+
+/// One change of a property applied to every selected object: one undo step.
+pub fn set_on_all(ids: &[creativity_core::NodeId], property: &str, value: Option<Value>) -> Command {
+    Command::Group { label: format!("Cambiar {property} en {} objetos", ids.len()), commands: ids.iter().map(|id| Command::SetProperty { id: id.clone(), property: property.into(), value: value.clone() }).collect() }
+}
+
+/// The properties the selected objects share, with their values: one per
+/// object, its own or the Roblox default.
+pub fn shared(doc: &creativity_document::Document, ids: &[creativity_core::NodeId]) -> Vec<(&'static str, ValueKind, Option<&'static str>, Vec<Value>)> {
+    let nodes: Vec<_> = ids.iter().filter_map(|i| doc.get(i)).collect();
+    let specs: Vec<_> = nodes.iter().filter_map(|n| creativity_roblox::class_spec(&n.class)).collect();
+    let (Some(first), true) = (specs.first(), specs.len() == nodes.len()) else { return Vec::new() };
+    first
+        .properties()
+        .filter(|p| specs.iter().all(|s| s.properties().any(|q| q.name == p.name && q.kind == p.kind)))
+        .map(|p| (p.name, p.kind, p.enum_type, nodes.iter().map(|n| n.get(p.name).cloned().unwrap_or_else(|| edit::default_value(&n.class, p.name, p.kind))).collect()))
+        .collect()
+}
+
+/// The inspector for several objects: the properties they share. A value
+/// that differs between them is marked «valores distintos»; editing it gives
+/// every object the new value in one undoable step.
+fn several(app: &mut App, ui: &mut egui::Ui, ids: &[creativity_core::NodeId]) {
+    let Some(doc) = app.view_doc() else { return };
+    let mut classes: Vec<&str> = ids.iter().filter_map(|i| doc.get(i)).map(|n| n.class.as_str()).collect();
+    classes.sort();
+    classes.dedup();
+    ui.label(format!("{} objetos seleccionados ({}). Ctrl+clic en el Explorador añade o quita.", ids.len(), classes.join(", ")));
+    let props = shared(&doc, ids);
+    if props.is_empty() {
+        ui.label(egui::RichText::new("No comparten propiedades editables.").weak());
+        return;
+    }
+    let q = app.prop_filter.trim().to_lowercase();
+    let key = ids.iter().map(|i| i.as_str()).collect::<Vec<_>>().join(",");
+    for cat in edit::CATEGORIES {
+        let rows: Vec<_> = props.iter().filter(|p| edit::category(p.0) == cat && p.0.to_lowercase().contains(&q)).collect();
+        if rows.is_empty() {
+            continue;
+        }
+        egui::CollapsingHeader::new(egui::RichText::new(cat).font(theme::bold(12.5))).id_salt(("varios", cat)).default_open(true).show_unindented(ui, |ui| {
+            let half = (ui.available_width() * 0.42).max(90.0);
+            for (name, kind, enum_type, values) in rows {
+                let mixed = values.iter().any(|v| v != &values[0]);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let (r, resp) = ui.allocate_exact_size(egui::vec2(half, 22.0), egui::Sense::hover());
+                    let label = if mixed { format!("{name} (valores distintos)") } else { name.to_string() };
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                    let color = if mixed { theme::WARN } else { theme::TEXT };
+                    ui.painter().with_clip_rect(r).text(r.left_center(), egui::Align2::LEFT_CENTER, if mixed { format!("{name} ≠") } else { name.to_string() }, egui::FontId::proportional(12.5), color);
+                    if mixed {
+                        resp.on_hover_text("Los objetos tienen valores distintos. Se muestra el del primero; al cambiarlo, todos reciben el nuevo.");
+                    }
+                    if theme::icon_button(ui, "x", "Volver al valor por defecto de Roblox en todos", true).clicked() {
+                        app.exec(set_on_all(ids, name, None));
+                    }
+                    if let Some(v) = edit_value(ui, name, *kind, *enum_type, Some(&values[0]), false) {
+                        app.exec_coalesced(set_on_all(ids, name, Some(v)), Some(&format!("prop:{key}:{name}")));
+                    }
+                });
+            }
+        });
     }
 }
 

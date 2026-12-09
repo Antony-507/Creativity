@@ -1007,6 +1007,7 @@ dependencies = [
 name = "creativity-assets"
 version = "0.1.0"
 dependencies = [
+ "creativity-commands",
  "creativity-core",
  "creativity-document",
  "hex",

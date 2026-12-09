@@ -1,0 +1,43 @@
+{
+  "actualizacion_al_arrastrar": {
+    "ms_p50": 3.9,
+    "ms_p95": 4.39
+  },
+  "arrastre": {
+    "fotogramas": 300,
+    "fps_medio": 158.41,
+    "ms_p50": 6.16,
+    "ms_p95": 7.13
+  },
+  "codigo": {
+    "espera_configurada_ms": 400,
+    "vista_valida": {
+      "ediciones": 40,
+      "lineas": 3251,
+      "ms_p50": 4.02,
+      "ms_p95": 4.61
+    }
+  },
+  "escala_de_pantalla": 1.25,
+  "escena_cpu": {
+    "alto": 360,
+    "ancho": 640,
+    "fps_medio": 29.03,
+    "ms_p95": 36.34,
+    "piezas": 1700,
+    "triangulos": 20400
+  },
+  "motor_de_dibujo": "OpenGL (glow), sin sincronía vertical",
+  "objetos_del_hud": 510,
+  "reposo": {
+    "fotogramas": 120,
+    "fps_medio": 228.19,
+    "ms_p50": 4.32,
+    "ms_p95": 4.75
+  },
+  "ventana_puntos": [
+    1280.0,
+    720.0
+  ],
+  "version": "0.1.0"
+}

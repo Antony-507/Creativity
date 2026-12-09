@@ -1018,3 +1018,117 @@ fn a_copy_rescues_edits_that_could_not_be_saved() {
     std::fs::set_permissions(&doc_path, p).unwrap();
     let _ = std::fs::remove_dir_all(&dest);
 }
+
+/// F10 from the library: moving an image updates the interface through its
+/// history (undoable), and a file moved by hand is found by its content.
+#[test]
+fn a_library_image_moves_with_its_uses_and_a_hand_move_is_repaired() {
+    let (mut h, d) = window();
+    let project = h.state().open.as_ref().unwrap().s.project.clone();
+    let cat = creativity_assets::Catalog::open(&project).unwrap();
+    let (a, _) = cat.import_bytes(&project, "icono", &creativity_assets::png::ability_icon_png()).unwrap();
+    let id = h.state().doc().unwrap().nodes.values().find(|n| n.class.starts_with("Image")).map(|n| n.id.clone()).expect("the HUD has an image");
+    let mut meta = h.state().doc().unwrap().get(&id).unwrap().meta.clone();
+    meta.local_image = Some(a.rel_path.clone());
+    h.state_mut().exec(creativity_commands::Command::SetMeta { id: id.clone(), meta });
+    h.state_mut().show_left(crate::app::LeftTab::Library);
+    h.state_mut().library = None;
+    h.run_steps(3);
+    assert_eq!(h.state().asset_uses(&a.rel_path), 1);
+
+    h.get_by_label("Mover o renombrar").click();
+    h.run_steps(2);
+    let to = "assets/hud/iconos/vida.png";
+    h.state_mut().library_move.as_mut().unwrap().1 = to.into();
+    h.get_by_label("Mover aquí").click();
+    h.run_steps(3);
+    let image = |h: &Harness<'_, App>| h.state().doc().unwrap().get(&id).unwrap().meta.local_image.clone();
+    assert_eq!(image(&h).as_deref(), Some(to));
+    assert!(d.0.join(to).is_file() && !d.0.join(&a.rel_path).exists());
+    assert!(!h.state().open.as_ref().unwrap().s.dirty(), "saved right after the move");
+    let on_disk = project.first_document().unwrap();
+    assert_eq!(on_disk.get(&id).unwrap().meta.local_image.as_deref(), Some(to));
+    h.state_mut().undo();
+    assert_eq!(image(&h), Some(a.rel_path.clone()), "the move is one undoable step in the document");
+    h.state_mut().redo();
+    assert_eq!(image(&h).as_deref(), Some(to));
+
+    let by_hand = "assets/movido-a-mano.png";
+    std::fs::rename(d.0.join(to), d.0.join(by_hand)).unwrap();
+    h.get_by_label("Reparar referencias rotas").click();
+    h.run_steps(3);
+    assert_eq!(image(&h).as_deref(), Some(by_hand), "found by its content");
+    assert!(cat.by_path(by_hand).unwrap().is_some());
+}
+
+/// F07: several objects selected with Ctrl+click in the Explorer show their
+/// shared properties, mark the ones that differ, and one edit sets them all
+/// in a single undo step.
+#[test]
+fn several_selected_objects_show_mixed_values_and_change_together() {
+    let (mut h, _d) = window();
+    let (bar, fill) = (node(&h, "HealthBar").id, node(&h, "Fill").id);
+    h.get_by_label("HealthBar Frame").click();
+    h.run_steps(2);
+    h.get_by_label("Fill Frame").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(3);
+    assert_eq!(h.state().selection(), vec![bar.clone(), fill.clone()]);
+    assert!(h.query_by_label_contains("2 objetos seleccionados (Frame)").is_some());
+    // Size differs between the bar and its fill; BorderSizePixel is the same.
+    assert!(h.query_by_label("Size (valores distintos)").is_some());
+    assert!(h.query_by_label("BorderSizePixel").is_some());
+    assert!(h.query_by_label("BorderSizePixel (valores distintos)").is_none());
+
+    let red = Value::Color3(creativity_core::Color3 { r: 1.0, g: 0.0, b: 0.0 });
+    let ids = h.state().selection();
+    h.state_mut().exec(crate::inspector::set_on_all(&ids, "BackgroundColor3", Some(red.clone())));
+    h.run_steps(2);
+    for id in [&bar, &fill] {
+        assert_eq!(h.state().doc().unwrap().get(id).unwrap().get("BackgroundColor3"), Some(&red));
+    }
+    assert!(h.query_by_label("BackgroundColor3 (valores distintos)").is_none());
+    h.state_mut().undo();
+    h.run_steps(2);
+    assert_ne!(h.state().doc().unwrap().get(&bar).unwrap().get("BackgroundColor3"), h.state().doc().unwrap().get(&fill).unwrap().get("BackgroundColor3"), "one undo puts both back");
+
+    // Ctrl+click again takes it out; a plain click leaves one object.
+    h.get_by_label("Fill Frame").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(2);
+    assert_eq!(h.state().selection(), vec![bar.clone()]);
+    h.get_by_label("Fill Frame").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(2);
+    h.get_by_label("HealthLabel TextLabel").click();
+    h.run_steps(2);
+    assert_eq!(h.state().selection().len(), 1);
+}
+
+/// F24 from the File menu: the interface goes to a Rojo project, a text
+/// changed there comes back as one undoable step, and nothing is duplicated.
+#[test]
+fn a_rojo_project_is_written_and_its_changes_come_back_once() {
+    let (mut h, d) = window();
+    h.get_by_label("Archivo").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Exportar a proyecto Rojo…").is_some());
+    assert!(h.query_by_label("Importar cambios de un proyecto Rojo…").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    let rojo = d.0.with_extension("rojo");
+    h.state_mut().rojo_export_to(&rojo);
+    let file = rojo.join("src/StarterGui/CreativityHUD.rbxmx");
+    let xml = std::fs::read_to_string(&file).unwrap();
+    assert!(rojo.join("default.project.json").is_file() && xml.contains("80 / 100"));
+    std::fs::write(&file, xml.replace("80 / 100", "95 / 100")).unwrap();
+
+    let label = node(&h, "HealthLabel").id;
+    let before = count(&h);
+    h.state_mut().rojo_import_from(&rojo);
+    h.run_steps(2);
+    assert_eq!(text_of(&h, &label), "95 / 100");
+    assert_eq!(count(&h), before, "same ids: nothing is duplicated");
+    assert!(h.state().log.back().is_some_and(|(m, err)| m.contains("0 objetos nuevos y 1 cambiados") && !err), "{:?}", h.state().log.back());
+    h.state_mut().undo();
+    assert_eq!(text_of(&h, &label), "80 / 100", "the import is one undo step");
+    std::fs::remove_dir_all(&rojo).ok();
+}

@@ -558,6 +558,10 @@ pub fn library(app: &mut App, ui: &mut egui::Ui) {
             return;
         }
     }
+    if ui.button("Reparar referencias rotas").on_hover_text("Busca por su contenido los archivos movidos fuera de Creativity y vuelve a enlazarlos").clicked() {
+        app.repair_assets();
+        return;
+    }
     ui.separator();
     let items = app.library.clone().unwrap_or_default();
     if items.is_empty() {
@@ -565,7 +569,7 @@ pub fn library(app: &mut App, ui: &mut egui::Ui) {
     }
     egui::ScrollArea::vertical().show(ui, |ui| {
         for a in items {
-            let uses = creativity_assets::usages(&doc, &a.rel_path).len();
+            let uses = app.asset_uses(&a.rel_path);
             ui.horizontal(|ui| {
                 if let Some(t) = app.texture(ui.ctx(), &a.rel_path) {
                     ui.add(egui::Image::new(&t).fit_to_exact_size(egui::vec2(40.0, 40.0)));
@@ -573,6 +577,28 @@ pub fn library(app: &mut App, ui: &mut egui::Ui) {
                 ui.vertical(|ui| {
                     ui.label(egui::RichText::new(&a.name).strong());
                     ui.label(egui::RichText::new(format!("{}×{} · {} KB · {}", a.width, a.height, a.bytes / 1024, crate::design::uses(uses))).small());
+                    let moving = app.library_move.as_ref().is_some_and(|(f, _)| f == &a.rel_path);
+                    if moving {
+                        let mut go = false;
+                        let l = ui.label("Nueva ruta");
+                        if let Some((_, to)) = app.library_move.as_mut() {
+                            let r = ui.add(egui::TextEdit::singleline(to).desired_width(ui.available_width())).labelled_by(l.id);
+                            go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        }
+                        ui.horizontal(|ui| {
+                            go |= ui.small_button("Mover aquí").clicked();
+                            if ui.small_button("Cancelar").clicked() {
+                                app.library_move = None;
+                            }
+                        });
+                        if go {
+                            if let Some((from, to)) = app.library_move.take() {
+                                app.relocate_asset(&from, &to);
+                            }
+                        }
+                    } else if ui.small_button("Mover o renombrar").on_hover_text(&a.rel_path).clicked() {
+                        app.library_move = Some((a.rel_path.clone(), a.rel_path.clone()));
+                    }
                     if app.sp().is_some() {
                         let on = app.sp().and_then(|s| s.sel.first().and_then(|i| s.s.doc.get(i))).filter(|n| n.class == "SurfaceAppearance").map(|n| n.id.clone());
                         if let Some(id) = on {

@@ -77,6 +77,10 @@ pub struct Show {
 pub struct App {
     pub open: Option<Open>,
     pub selected: Option<NodeId>,
+    /// More objects selected with Ctrl+click, valid while `also_of` is the
+    /// primary selection (any plain selection elsewhere drops them).
+    pub also: Vec<NodeId>,
+    pub also_of: Option<NodeId>,
     pub preset: usize,
     pub textures: HashMap<String, egui::TextureHandle>,
     pub resolutions: BTreeMap<Key, Resolution>,
@@ -103,6 +107,8 @@ pub struct App {
     scale: Option<f32>,
     pub library: Option<Vec<creativity_assets::AssetRecord>>,
     pub library_query: String,
+    /// Library file being moved: (current path, new path being typed).
+    pub library_move: Option<(String, String)>,
     pub drag: Option<crate::canvas::Drag>,
     pub show_fidelity: bool,
     pub tab: Tab,
@@ -195,6 +201,8 @@ impl App {
         Self {
             open: None,
             selected: None,
+            also: Vec::new(),
+            also_of: None,
             preset: 0,
             textures: HashMap::new(),
             resolutions: BTreeMap::new(),
@@ -216,6 +224,7 @@ impl App {
             scale: None,
             library: None,
             library_query: String::new(),
+            library_move: None,
             drag: None,
             show_fidelity: true,
             tab: Tab::Home,
@@ -460,6 +469,35 @@ impl App {
             return;
         };
         self.save_copy_to(&dir);
+    }
+
+    /// The selected objects of the interface, primary first.
+    pub fn selection(&self) -> Vec<NodeId> {
+        let Some(p) = &self.selected else { return Vec::new() };
+        let mut v = vec![p.clone()];
+        if self.also_of.as_ref() == Some(p) {
+            let doc = self.doc();
+            for i in &self.also {
+                if !v.contains(i) && doc.is_none_or(|d| d.contains(i)) {
+                    v.push(i.clone());
+                }
+            }
+        }
+        v
+    }
+
+    /// Ctrl+click: add an object to the selection, or take it out.
+    pub fn toggle_selected(&mut self, id: NodeId) {
+        let mut all = self.selection();
+        match all.iter().position(|x| *x == id) {
+            Some(i) => {
+                all.remove(i);
+            }
+            None => all.push(id),
+        }
+        self.selected = all.first().cloned();
+        self.also = all.into_iter().skip(1).collect();
+        self.also_of = self.selected.clone();
     }
 
     pub fn save_copy_to(&mut self, dir: &Path) {
@@ -1364,6 +1402,14 @@ impl App {
                 if ui.add_enabled(self.open.is_some(), egui::Button::new("Guardar una copia…")).on_hover_text("Copia el proyecto a otra carpeta y sigue trabajando en la copia").clicked() {
                     ui.close();
                     self.save_copy_dialog();
+                }
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Exportar a proyecto Rojo…")).on_hover_text("Escribe la interfaz como proyecto Rojo: un .rbxmx por interfaz y su Luau, con los identificadores de Creativity").clicked() {
+                    ui.close();
+                    self.rojo_export_dialog();
+                }
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Importar cambios de un proyecto Rojo…")).on_hover_text("Trae lo que cambió en los .rbxmx de StarterGui como un solo paso que se puede deshacer; no borra nada").clicked() {
+                    ui.close();
+                    self.rojo_import_dialog();
                 }
                 ui.add_enabled_ui(self.open.is_some(), |ui| {
                     ui.menu_button("Nuevo gráfico", |ui| {

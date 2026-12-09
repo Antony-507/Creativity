@@ -87,7 +87,7 @@ fn row(app: &mut App, ui: &mut Ui, doc: &Document, id: &NodeId, depth: usize, al
     let Some(n) = doc.get(id) else { return };
     let open = all || !app.collapsed.contains(id);
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click_and_drag());
-    let selected = app.selected.as_ref() == Some(id);
+    let selected = app.selected.as_ref() == Some(id) || (app.also_of == app.selected && app.also.contains(id));
     resp.widget_info(|| WidgetInfo::selected(egui::Role::TreeItem, true, selected, format!("{} {}", n.name, n.class)));
     if selected {
         ui.painter().rect_filled(r, 0.0, theme::SELECT);
@@ -144,7 +144,9 @@ fn row(app: &mut App, ui: &mut Ui, doc: &Document, id: &NodeId, depth: usize, al
         }
     }
 
-    if resp.clicked() || resp.secondary_clicked() {
+    if resp.clicked() && ui.input(|i| i.modifiers.command) {
+        app.toggle_selected(id.clone());
+    } else if resp.clicked() || (resp.secondary_clicked() && !app.selection().contains(id)) {
         app.selected = Some(id.clone());
     }
     if resp.double_clicked() {

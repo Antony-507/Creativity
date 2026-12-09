@@ -257,31 +257,65 @@ fn shadow_map(objs: &[Object], to_light: Vec3) -> Option<Shadow> {
     let size = (hi - lo).max(Vec3::splat(1e-3));
     let k = Vec3::new(1.0 / size.x, 1.0 / size.y, 1.0);
     let map = |p: Vec3| ((p.x - lo.x) * k.x * SHADOW as f32, (p.y - lo.y) * k.y * SHADOW as f32, hi.z - p.z);
+    // Triangles in map space, once; then bands of rows in parallel. Each band
+    // only writes its own rows and keeps the nearest depth, so the result
+    // does not depend on the order or the number of threads.
+    let tris: Vec<[(f32, f32, f32); 3]> = objs
+        .iter()
+        .filter(|o| o.shadow && o.alpha > 0.4)
+        .zip(&verts)
+        .flat_map(|(o, vs)| o.shown.mesh.triangles.iter().map(move |t| t.map(|i| map(vs[i as usize]))))
+        .filter(|[a, b, c]| ((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() >= 1e-9)
+        .collect();
     let mut depth = vec![f32::MAX; SHADOW * SHADOW];
-    for (o, vs) in objs.iter().filter(|o| o.shadow && o.alpha > 0.4).zip(&verts) {
-        for t in &o.shown.mesh.triangles {
-            let [a, b, c] = t.map(|i| map(vs[i as usize]));
-            let area = (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1);
-            if area.abs() < 1e-9 {
-                continue;
-            }
-            let min = |x: f32, y: f32, z: f32| x.min(y).min(z).floor().max(0.0) as usize;
-            let max = |x: f32, y: f32, z: f32| (x.max(y).max(z).ceil().max(0.0) as usize).min(SHADOW - 1);
-            for y in min(a.1, b.1, c.1)..=max(a.1, b.1, c.1) {
-                for x in min(a.0, b.0, c.0)..=max(a.0, b.0, c.0) {
-                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                    let w0 = ((b.0 - px) * (c.1 - py) - (c.0 - px) * (b.1 - py)) / area;
-                    let w1 = ((c.0 - px) * (a.1 - py) - (a.0 - px) * (c.1 - py)) / area;
-                    let w2 = 1.0 - w0 - w1;
-                    if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
-                        let d = w0 * a.2 + w1 * b.2 + w2 * c.2;
-                        let s = &mut depth[y * SHADOW + x];
-                        *s = s.min(d);
-                    }
-                }
-            }
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    let rows = SHADOW.div_ceil(threads * 4);
+    let nbands = SHADOW.div_ceil(rows);
+    let mut bins: Vec<Vec<usize>> = vec![Vec::new(); nbands];
+    for (k, [a, b, c]) in tris.iter().enumerate() {
+        let (lo, hi) = (a.1.min(b.1).min(c.1), a.1.max(b.1).max(c.1));
+        if !lo.is_finite() || !hi.is_finite() || hi < 0.0 || lo > SHADOW as f32 {
+            continue;
+        }
+        let band = |y: f32| (y.max(0.0) as usize / rows).min(nbands - 1);
+        for list in &mut bins[band(lo)..=band(hi.ceil())] {
+            list.push(k);
         }
     }
+    let queue = std::sync::Mutex::new(depth.chunks_mut(rows * SHADOW).enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let Some((band, out)) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else {
+                    break;
+                };
+                let (top, bottom) = (band * rows, band * rows + out.len() / SHADOW);
+                for &k in &bins[band] {
+                    let [a, b, c] = tris[k];
+                    let min = |x: f32, y: f32, z: f32| x.min(y).min(z).floor().max(0.0) as usize;
+                    let max = |x: f32, y: f32, z: f32| (x.max(y).max(z).ceil().max(0.0) as usize).min(SHADOW - 1);
+                    let (y0, y1) = (min(a.1, b.1, c.1).max(top), max(a.1, b.1, c.1).min(bottom.saturating_sub(1)));
+                    if y0 > y1 || bottom == 0 {
+                        continue;
+                    }
+                    let area = (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1);
+                    for y in y0..=y1 {
+                        for x in min(a.0, b.0, c.0)..=max(a.0, b.0, c.0) {
+                            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                            let w0 = ((b.0 - px) * (c.1 - py) - (c.0 - px) * (b.1 - py)) / area;
+                            let w1 = ((c.0 - px) * (a.1 - py) - (a.0 - px) * (c.1 - py)) / area;
+                            let w2 = 1.0 - w0 - w1;
+                            if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
+                                let d = w0 * a.2 + w1 * b.2 + w2 * c.2;
+                                let s = &mut out[(y - top) * SHADOW + x];
+                                *s = s.min(d);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
     let m = Mat4::from_scale(Vec3::new(k.x * SHADOW as f32, k.y * SHADOW as f32, -1.0)) * Mat4::from_translation(Vec3::new(-lo.x, -lo.y, -hi.z)) * inv.mat();
     Some(Shadow { m, side: SHADOW, depth })
 }
@@ -360,6 +394,30 @@ fn draw(objs: &[Object], v: &View) -> RgbaImage {
     let mut color = vec![Vec4::ZERO; (w * h) as usize];
     let mut depth = vec![0f32; (w * h) as usize];
     let mut owner = vec![u32::MAX; (w * h) as usize];
+    // Each triangle projected once and listed in the bands it touches, in
+    // drawing order, instead of every band looking at every triangle.
+    let proj: Vec<[(Vec2, f32); 3]> = tris
+        .iter()
+        .map(|t| {
+            t.v.map(|v| {
+                let iw = 1.0 / v.clip.w;
+                (Vec2::new((v.clip.x * iw * 0.5 + 0.5) * w as f32, (0.5 - v.clip.y * iw * 0.5) * h as f32), iw)
+            })
+        })
+        .collect();
+    let nbands = (h as usize).div_ceil(rows);
+    let mut bins: Vec<Vec<usize>> = vec![Vec::new(); nbands];
+    for (k, p) in proj.iter().enumerate() {
+        let lo = p[0].0.y.min(p[1].0.y).min(p[2].0.y);
+        let hi = p[0].0.y.max(p[1].0.y).max(p[2].0.y);
+        if !lo.is_finite() || !hi.is_finite() || hi < 0.0 || lo > h as f32 {
+            continue;
+        }
+        let band = |y: f32| (y.max(0.0) as usize / rows).min(nbands - 1);
+        for b in &mut bins[band(lo)..=band(hi)] {
+            b.push(k);
+        }
+    }
     let bands: Vec<_> = color.chunks_mut(rows * w as usize).zip(depth.chunks_mut(rows * w as usize)).zip(owner.chunks_mut(rows * w as usize)).enumerate().collect();
     let queue = std::sync::Mutex::new(bands.into_iter());
     std::thread::scope(|s| {
@@ -369,8 +427,8 @@ fn draw(objs: &[Object], v: &View) -> RgbaImage {
                     break;
                 };
                 let mut band = Band { y0: i * rows, w: w as usize, h: h as usize, color: c, depth: d, owner: o };
-                for (k, t) in tris.iter().enumerate() {
-                    band.triangle(t, &shade, k < solid);
+                for &k in &bins[i] {
+                    band.triangle(&tris[k], &proj[k], &shade, k < solid);
                 }
                 if v.grid {
                     band.grid(v);
@@ -381,14 +439,22 @@ fn draw(objs: &[Object], v: &View) -> RgbaImage {
 
     let mut out = RgbaImage::new(w, h);
     let bg = Vec4::from(v.background);
-    for (i, p) in out.pixels_mut().enumerate() {
-        let c = color[i];
-        // Premultiplied over the background.
-        let a = c.w + bg.w * (1.0 - c.w);
-        let rgb = c.truncate() + lin([bg.x, bg.y, bg.z]) * bg.w * (1.0 - c.w);
-        let s = |x: f32| (crate::build::to_srgb(if a > 1e-4 { x / a } else { 0.0 }) * 255.0).round() as u8;
-        *p = Rgba([s(rgb.x), s(rgb.y), s(rgb.z), (a * 255.0).round() as u8]);
-    }
+    let back = lin([bg.x, bg.y, bg.z]) * bg.w;
+    // Each pixel on its own: the conversion runs in parallel, same result.
+    let per = (color.len().div_ceil(threads)).max(1);
+    std::thread::scope(|s| {
+        for (px, cs) in out.chunks_mut(per * 4).zip(color.chunks(per)) {
+            s.spawn(move || {
+                for (p, c) in px.as_chunks_mut::<4>().0.iter_mut().zip(cs) {
+                    // Premultiplied over the background.
+                    let a = c.w + bg.w * (1.0 - c.w);
+                    let rgb = c.truncate() + back * (1.0 - c.w);
+                    let s = |x: f32| (crate::build::to_srgb(if a > 1e-4 { x / a } else { 0.0 }) * 255.0).round() as u8;
+                    p.copy_from_slice(&[s(rgb.x), s(rgb.y), s(rgb.z), (a * 255.0).round() as u8]);
+                }
+            });
+        }
+    });
     if !v.selected.is_empty() {
         outline(&mut out, &owner, objs, v.selected);
     }
@@ -521,12 +587,8 @@ struct Band<'a> {
 }
 
 impl Band<'_> {
-    fn triangle(&mut self, t: &Tri, s: &Shade, solid: bool) {
+    fn triangle(&mut self, t: &Tri, px: &[(Vec2, f32); 3], s: &Shade, solid: bool) {
         let rows = self.color.len() / self.w;
-        let px = t.v.map(|v| {
-            let iw = 1.0 / v.clip.w;
-            (Vec2::new((v.clip.x * iw * 0.5 + 0.5) * self.w as f32, (0.5 - v.clip.y * iw * 0.5) * self.h as f32), iw)
-        });
         let (a, b, c) = (px[0].0, px[1].0, px[2].0);
         let lo = a.min(b).min(c);
         let hi = a.max(b).max(c);
