@@ -589,6 +589,38 @@ impl App {
         self.g_op(|d, sel| Ok((sel.to_vec(), ops::reorder(d, sel, up).unwrap_or(Command::Group { label: String::new(), commands: vec![] }))));
     }
 
+    /// The selected shape's stroke as a shape of its own.
+    pub fn g_outline_stroke(&mut self) {
+        self.g_op(|d, sel| ops::outline_stroke(d, sel.first().ok_or("selecciona una forma")?).map(|(i, c)| (vec![i], c)));
+    }
+
+    /// A grown (or shrunk, if negative) copy of the selected shape.
+    pub fn g_offset(&mut self, distance: f64) {
+        self.g_op(|d, sel| ops::offset_path(d, sel.first().ok_or("selecciona una forma")?, distance).map(|(i, c)| (vec![i], c)));
+    }
+
+    /// Traces the selected image into shapes of `colors` colours, placed over it.
+    pub fn g_trace(&mut self, colors: usize) {
+        let images = self.images.clone();
+        let project = self.open.as_ref().map(|o| o.s.project.clone());
+        self.g_op(|d, sel| {
+            let id = sel.first().ok_or("selecciona una imagen")?;
+            let n = d.get(id).filter(|n| n.class == "Image").ok_or("selecciona una imagen")?;
+            let rel = n.meta.local_image.clone().ok_or("la imagen no tiene archivo")?;
+            let img = images.get(project.as_ref(), &rel).ok_or_else(|| format!("no se encuentra {rel}"))?;
+            // Large photos are traced at most 1024 pixels across.
+            let side = img.width().max(img.height());
+            let img = if side > 1024 {
+                let k = 1024.0 / side as f32;
+                image::imageops::resize(&*img, ((img.width() as f32 * k).round() as u32).max(1), ((img.height() as f32 * k).round() as u32).max(1), image::imageops::FilterType::Triangle)
+            } else {
+                (*img).clone()
+            };
+            let traced = creativity_graphics::trace::trace(&img, &creativity_graphics::trace::TraceOptions { colors, ..Default::default() });
+            ops::place_trace(d, id, (img.width(), img.height()), &traced).map(|(i, c)| (vec![i], c))
+        });
+    }
+
     pub fn g_text_on_curve(&mut self) {
         self.g_op(|d, sel| {
             let is_text = |i: &&NodeId| d.nodes[*i].class == "Text";

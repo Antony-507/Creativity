@@ -1326,3 +1326,45 @@ fn a_button_opens_a_shop_in_the_presentation_and_exports_to_luau() {
     assert!(src.contains("TweenService") && src.contains("\"Tienda\"") && src.contains("actions.OpenOverlay"));
     std::fs::remove_file(file).ok();
 }
+
+/// «Calcar» in the Gráfico ribbon turns the chosen picture into coloured
+/// shapes over it; «Desplazar» grows a copy of the shape.
+#[test]
+fn a_picture_is_traced_and_a_shape_offset_from_the_ribbon() {
+    let (mut h, _d) = window();
+    graphic(&mut h, "blank");
+    let root = h.state().open.as_ref().unwrap().s.project.root.clone();
+    std::fs::create_dir_all(root.join("assets")).unwrap();
+    let pic = image::RgbaImage::from_fn(48, 48, |x, y| if (x as i32 - 24).pow(2) + (y as i32 - 24).pow(2) < 150 { image::Rgba([230, 40, 40, 255]) } else { image::Rgba([30, 30, 200, 255]) });
+    pic.save(root.join("assets/diana.png")).unwrap();
+    h.state_mut().g_image("assets/diana.png");
+    h.run_steps(2);
+    let img = h.state().g().unwrap().sel[0].clone();
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "Gráfico").click();
+    h.run_steps(2);
+    h.get_by_label("Calcar").click();
+    h.run_steps(2);
+    h.get_by_label("Blanco y negro").click();
+    h.run_steps(3);
+    let g = h.state().g().unwrap();
+    let group = g.sel[0].clone();
+    let d = &g.s.doc;
+    assert_eq!(d.nodes[&group].class, "Group", "{:?}", h.state().toasts.last().map(|t| &t.text));
+    assert_eq!(d.nodes[&group].children.len(), 2);
+    let parent = d.nodes[&img].parent.clone();
+    let kids = d.children_of(parent.as_ref());
+    assert_eq!(kids.iter().position(|k| *k == group), kids.iter().position(|k| *k == img).map(|i| i + 1), "just above the picture");
+    // The red disc is the second shape, and it grows.
+    let disc = d.nodes[&group].children[1].clone();
+    h.state_mut().g_mut().unwrap().sel = vec![disc.clone()];
+    h.run_steps(2);
+    let before = creativity_graphics::schema::vec2(&h.state().g().unwrap().s.doc.nodes[&disc], "Size").x;
+    h.get_by_label("Desplazar").click();
+    h.run_steps(2);
+    h.get_by_label("Hacia fuera 4").click();
+    h.run_steps(2);
+    let g = h.state().g().unwrap();
+    let grown = &g.s.doc.nodes[&g.sel[0]];
+    assert!(grown.name.ends_with("desplazado"));
+    assert!(creativity_graphics::schema::vec2(grown, "Size").x > before + 1.0);
+}

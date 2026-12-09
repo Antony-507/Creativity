@@ -860,6 +860,134 @@ pub fn insert_svg(doc: &Document, name: &str, svg: &crate::svg::Import) -> (Node
     (id, group_of("Importar SVG", commands))
 }
 
+/// A shape's outline in its own coordinates, its scale applied.
+fn shape_path(doc: &Document, n: &Node) -> R<BezPath> {
+    if !is_shape(&n.class) {
+        return Err("selecciona una forma, un trazado o un texto".into());
+    }
+    let mut p = geom::outline(doc, n);
+    if p.is_empty() {
+        return Err("la forma está vacía".into());
+    }
+    if spec_has(n, "Scale") {
+        let s = vec2(n, "Scale");
+        p.apply_affine(Affine::scale_non_uniform(s.x as f64, s.y as f64));
+    }
+    Ok(p)
+}
+
+/// A new Path from `p` (in `n`'s own coordinates, scale applied), styled like
+/// `n` and turned like it.
+fn path_like(doc: &Document, n: &Node, p: &BezPath, name: &str) -> Node {
+    let mut out = Node::new("Path", name);
+    let spec = schema::class("Path").unwrap();
+    out.properties = n.properties.iter().filter(|(k, _)| spec.prop(k).is_some() && k.as_str() != "Scale").map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut unscaled = Affine::IDENTITY;
+    if spec_has(n, "Scale") {
+        let s = vec2(n, "Scale");
+        unscaled = Affine::scale_non_uniform(1.0 / (s.x as f64).max(1e-6), 1.0 / (s.y as f64).max(1e-6));
+    }
+    // Rotation turns around the box centre: place the new box's centre where it is now.
+    let center = geom::transform(doc, n) * (unscaled * p.bounding_box().center());
+    put_path(&mut out, p);
+    let b = p.bounding_box();
+    out.properties.insert("Position".into(), vec(center.to_vec2() - Vec2::new(b.width(), b.height()) / 2.0));
+    out
+}
+
+fn kstroke(p: &BezPath, width: f64, join: &str) -> BezPath {
+    use vello_cpu::kurbo::{Cap, Join, Stroke, StrokeOpts};
+    let join = match join {
+        "Miter" => Join::Miter,
+        "Bevel" => Join::Bevel,
+        _ => Join::Round,
+    };
+    let st = Stroke::new(width).with_join(join).with_caps(Cap::Round);
+    vello_cpu::kurbo::stroke(p.iter(), &st, &StrokeOpts::default(), 0.05)
+}
+
+/// The stroke of a shape becomes a filled Path of the stroke's colour, in
+/// place of the shape's stroke. The shape keeps its fill.
+pub fn outline_stroke(doc: &Document, id: &NodeId) -> R<(NodeId, Command)> {
+    let n = doc.get(id).ok_or("selecciona una forma")?;
+    let p = shape_path(doc, n)?;
+    let width = num(n, "Thickness");
+    if width <= 0.0 {
+        return Err("la forma no tiene trazo; dale grosor en el inspector".into());
+    }
+    let ring = geom::boolean("Union", &[(kstroke(&p, width, &get(n, "Join")), false)]);
+    if ring.is_empty() {
+        return Err("el trazo no tiene superficie".into());
+    }
+    let mut out = path_like(doc, n, &ring, &format!("{} trazo", n.name));
+    for (k, v) in [("Fill", Value::enum_item("GfxFill", "Solid")), ("Thickness", Value::Number(0.0)), ("EvenOdd", Value::Bool(false))] {
+        out.properties.insert(k.into(), v);
+    }
+    for (to, from) in [("Color", "StrokeColor"), ("FillTransparency", "StrokeTransparency")] {
+        match n.get(from) {
+            Some(v) => out.properties.insert(to.into(), v.clone()),
+            None => out.properties.remove(to),
+        };
+    }
+    // Default stroke colour when the shape never set one.
+    if n.get("StrokeColor").is_none() {
+        out.properties.insert("Color".into(), Value::Color3(creativity_core::Color3::rgb8(20, 24, 34)));
+    }
+    let at = doc.children_of(n.parent.as_ref()).iter().position(|c| c == id).map(|i| i + 1);
+    let new = out.id.clone();
+    Ok((new, group_of("Contornear trazo", vec![set(id, "Thickness", Value::Number(0.0)), Command::CreateNode { node: out, parent: n.parent.clone(), index: at }])))
+}
+
+/// A copy of the shape grown (positive) or shrunk (negative) by `distance`,
+/// with round corners, under the shape for a halo or over it for an inset.
+pub fn offset_path(doc: &Document, id: &NodeId, distance: f64) -> R<(NodeId, Command)> {
+    let n = doc.get(id).ok_or("selecciona una forma")?;
+    if distance == 0.0 {
+        return Err("la distancia no puede ser 0".into());
+    }
+    let p = shape_path(doc, n)?;
+    let band = kstroke(&p, distance.abs() * 2.0, "Round");
+    let op = if distance > 0.0 { "Union" } else { "Subtract" };
+    let moved = geom::boolean(op, &[(p, geom::even_odd(n)), (band, false)]);
+    if moved.is_empty() {
+        return Err("la forma desaparece al encogerla tanto".into());
+    }
+    let mut out = path_like(doc, n, &moved, &format!("{} desplazado", n.name));
+    out.properties.insert("EvenOdd".into(), Value::Bool(false));
+    let pos = doc.children_of(n.parent.as_ref()).iter().position(|c| c == id).unwrap_or(0);
+    let at = if distance > 0.0 { pos } else { pos + 1 };
+    let new = out.id.clone();
+    Ok((new, Command::CreateNode { node: out, parent: n.parent.clone(), index: Some(at) }))
+}
+
+/// Puts traced shapes (in pixels of the image file) over an Image layer, in a
+/// group just above it, at the same place and size.
+pub fn place_trace(doc: &Document, id: &NodeId, size: (u32, u32), traced: &[crate::trace::Traced]) -> R<(NodeId, Command)> {
+    let n = doc.get(id).filter(|n| n.class == "Image").ok_or("selecciona una imagen")?;
+    if traced.is_empty() {
+        return Err("no salió ninguna forma: la imagen está vacía o es transparente".into());
+    }
+    let (iw, ih) = (size.0 as f64, size.1 as f64);
+    let (a, b) = (vec2(n, "CropMin"), vec2(n, "CropMax"));
+    let (x0, y0) = (a.x.clamp(0.0, 1.0) as f64 * iw, a.y.clamp(0.0, 1.0) as f64 * ih);
+    let (cw, ch) = ((b.x.clamp(0.0, 1.0) as f64 * iw - x0).max(1.0), (b.y.clamp(0.0, 1.0) as f64 * ih - y0).max(1.0));
+    let s = vec2(n, "Size");
+    let to_parent = geom::transform(doc, n) * Affine::scale_non_uniform(s.x as f64 / cw, s.y as f64 / ch) * Affine::translate((-x0, -y0));
+    let group = Node::new("Group", &format!("{} calcada", n.name));
+    let gid = group.id.clone();
+    let at = doc.children_of(n.parent.as_ref()).iter().position(|c| c == id).map(|i| i + 1);
+    let mut cmds = vec![Command::CreateNode { node: group, parent: n.parent.clone(), index: at }];
+    for (i, t) in traced.iter().enumerate() {
+        let mut p = t.path.clone();
+        p.apply_affine(to_parent);
+        let [r, g, b] = t.color;
+        let mut shape = Node::new("Path", &format!("Color {}", i + 1)).prop("Fill", Value::enum_item("GfxFill", "Solid")).prop("Color", Value::Color3(creativity_core::Color3::rgb8(r, g, b)));
+        put_path(&mut shape, &p);
+        cmds.push(Command::CreateNode { node: shape, parent: Some(gid.clone()), index: None });
+    }
+    Ok((gid, group_of("Calcar imagen", cmds)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -893,6 +1021,60 @@ mod tests {
         assert_eq!((&d.nodes, &d.roots, &d.design), (&before.nodes, &before.roots, &before.design));
         h.redo(d).unwrap();
         assert_eq!(d.nodes, after.nodes);
+    }
+
+    /// The stroke turned into its own shape draws the same picture; growing
+    /// and shrinking keep the shape's centre and its turn.
+    #[test]
+    fn a_stroke_becomes_a_shape_and_shapes_grow_and_shrink() {
+        let (mut d, a, [r, _, _]) = scene();
+        run(&mut d, set(&r, "Thickness", Value::Number(6.0)));
+        run(&mut d, set(&r, "StrokeColor", Value::Color3(creativity_core::Color3::rgb8(200, 0, 0))));
+        let before = draw(&d, &a, 100);
+        let (p, c) = outline_stroke(&d, &r).unwrap();
+        run(&mut d, c);
+        assert_eq!(num(&d.nodes[&r], "Thickness"), 0.0, "the shape keeps only its fill");
+        assert_eq!(schema::color(&d.nodes[&p], "Color"), creativity_core::Color3::rgb8(200, 0, 0));
+        assert_eq!(num(&d.nodes[&p], "Rotation"), 30.0);
+        let after = draw(&d, &a, 100);
+        let off: Vec<_> = before.enumerate_pixels().zip(after.pixels()).filter(|((_, _, p), q)| (0..4).any(|i| p.0[i].abs_diff(q.0[i]) > 20)).map(|((x, y, p), q)| (x, y, p.0, q.0)).collect();
+        // Only a few corner pixels smooth differently.
+        assert!(off.len() <= 6, "{} pixels differ: {:?}", off.len(), &off[..off.len().min(12)]);
+        assert!(outline_stroke(&d, &r).is_err(), "no stroke left");
+        // Offsets around the ellipse's centre.
+        let e = d.nodes.values().find(|n| n.name == "e").unwrap().id.clone();
+        let size = |d: &Document, id: &NodeId| vec2(&d.nodes[id], "Size");
+        let centre = |d: &Document, id: &NodeId| { let n = &d.nodes[id]; geom::transform(d, n) * geom::local_box(d, n).center() };
+        let (big, c) = offset_path(&d, &e, 5.0).unwrap();
+        run(&mut d, c);
+        assert!((size(&d, &big).x - 50.0).abs() < 0.5, "{:?}", size(&d, &big));
+        assert!(centre(&d, &big).distance(centre(&d, &e)) < 0.2);
+        let (small, c) = offset_path(&d, &e, -5.0).unwrap();
+        run(&mut d, c);
+        assert!((size(&d, &small).x - 30.0).abs() < 0.5);
+        let kids = d.children_of(Some(&a)).to_vec();
+        let pos = |id: &NodeId| kids.iter().position(|k| k == id).unwrap();
+        assert!(pos(&big) < pos(&e) && pos(&e) < pos(&small), "the halo goes under, the inset over");
+        assert!(offset_path(&d, &e, -30.0).is_err(), "shrunk to nothing");
+    }
+
+    #[test]
+    fn a_traced_image_lands_over_it_at_the_same_size() {
+        let (mut d, a) = board(200.0, 200.0);
+        let mut n = Node::new("Image", "foto").prop("Position", pair(20.0, 30.0)).prop("Size", pair(128.0, 64.0));
+        n.meta.local_image = Some("foto.png".into());
+        let img = add(&mut d, Some(&a), n);
+        let pic = image::RgbaImage::from_fn(64, 32, |x, _| if x < 32 { image::Rgba([0, 0, 0, 255]) } else { image::Rgba([255, 255, 255, 255]) });
+        let t = crate::trace::trace(&pic, &crate::trace::TraceOptions { colors: 2, ..Default::default() });
+        let (g, c) = place_trace(&d, &img, (64, 32), &t).unwrap();
+        run(&mut d, c);
+        let kids = d.nodes[&g].children.clone();
+        assert_eq!(kids.len(), 2);
+        let bottom = geom::transform(&d, &d.nodes[&kids[0]]).transform_rect_bbox(geom::local_box(&d, &d.nodes[&kids[0]]));
+        assert!((bottom.x0 - 20.0).abs() < 0.6 && (bottom.x1 - 148.0).abs() < 0.6 && (bottom.y1 - 94.0).abs() < 0.6, "covers the whole picture: {bottom:?}");
+        let top = geom::transform(&d, &d.nodes[&kids[1]]).transform_rect_bbox(geom::local_box(&d, &d.nodes[&kids[1]]));
+        assert!((top.width() - 64.0).abs() < 1.5, "the second colour is half of it: {top:?}");
+        assert!(place_trace(&d, &img, (64, 32), &[]).is_err());
     }
 
     fn scene() -> (Document, NodeId, [NodeId; 3]) {

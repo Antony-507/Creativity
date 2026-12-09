@@ -216,3 +216,14 @@ Pendiente del bloque: vista renderizada progresiva dentro de la ventana 3D, dese
 
 Pendiente: desenfoque de movimiento; los materiales por nodos van solo en mallas (MeshPart), igual que SurfaceAppearance en Roblox; en piezas básicas habría que usar MaterialVariant.
 
+## Bloque 4 del objetivo: vectores, primera parte (9-12-2026)
+
+Revisado antes de empezar: ya estaban hechos la pluma con curvas, la herramienta Puntos (mover puntos y asas, añadir, quitar, curvar o enderezar), el texto que sigue una forma, el pincel y la goma vectoriales y las booleanas con `i_overlay`, que es una biblioteca robusta. No hacía falta rehacerlos.
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-31 (§vectores) | Corregido · P1 | No se podía convertir una imagen en vectores. | `crates/graphics/src/trace.rs`. Reduce la imagen a sus colores principales (k-medias), saca el contorno de cada color recorriendo los bordes de los píxeles y corta la escalera por sus puntos medios. Después simplifica (Douglas–Peucker) y ajusta curvas, conservando las esquinas marcadas. Los colores se apilan, del más frecuente al menos frecuente, para que no queden rendijas entre ellos. Los píxeles transparentes quedan fuera y las motas pequeñas se descartan. `ops::place_trace` coloca el resultado en un grupo justo encima de la imagen, con su posición, tamaño y recorte. Botón «Calcar» en la cinta Gráfico y en el menú de la imagen (blanco y negro, 4, 8 o 16 colores); las fotos grandes se calcan a 1024 px como máximo. | `trace::tests::*` (anillo con agujero, transparencia y motas, manchas que se tocan en una esquina) y `a_traced_image_lands_over_it_at_the_same_size` |
+| D-32 (§vectores) | Corregido · P1 | El trazo de una forma no se podía convertir en forma, ni crecer o encoger un contorno. | `ops::outline_stroke`: el trazo pasa a un trazado relleno de su color, con sus esquinas, y la forma se queda con su relleno; la imagen es la misma salvo el suavizado de un par de píxeles. `ops::offset_path`: una copia más grande (va debajo, como halo) o más pequeña (va encima), con esquinas redondeadas, centrada y con el mismo giro. Botones «Contornear» y «Desplazar» en la cinta y en el menú de la forma. | `a_stroke_becomes_a_shape_and_shapes_grow_and_shrink`, `a_picture_is_traced_and_a_shape_offset_from_the_ribbon` |
+
+Pendiente: importar PDF y EPS y los pinceles artísticos. Para eso hace falta descargar vectorcraft (1,1 GB), y el plan pide permiso antes.
+

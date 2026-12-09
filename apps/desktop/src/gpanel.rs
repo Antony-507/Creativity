@@ -262,6 +262,15 @@ pub fn ribbon(app: &mut App, ui: &mut Ui, has: bool) {
                     app.g_text_on_curve();
                 }
             });
+            ui.horizontal(|ui| {
+                if small_button(ui, "Path", "Contornear", n == 1, "El trazo pasa a ser una forma rellena").clicked() {
+                    app.g_outline_stroke();
+                }
+                ui.add_enabled_ui(n == 1, |ui| {
+                    ui.menu_button("Desplazar", |ui| offset_menu(app, ui)).response.on_hover_text("Una copia de la forma más grande o más pequeña");
+                    ui.menu_button("Calcar", |ui| trace_menu(app, ui)).response.on_hover_text("La imagen elegida se convierte en formas vectoriales");
+                });
+            });
         });
     });
     group(ui, "Volumen", |ui| crate::spanel::extrude_button(app, ui));
@@ -485,6 +494,21 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
         item(ui, true, "Bajar", &mut |a| a.g_order(false));
         item(ui, many == 1, if schema::flag(&n, "Mask") { "Dejar de ser máscara" } else { "Usar como máscara" }, &mut |a| a.g_mask());
         item(ui, many == 1 && schema::is_shape(&n.class) && n.class != "Path", "Convertir en trazado", &mut |a| a.g_to_path());
+        if many == 1 && schema::is_shape(&n.class) {
+            item(ui, schema::num(&n, "Thickness") > 0.0, "Contornear trazo", &mut |a| a.g_outline_stroke());
+            ui.menu_button("Desplazar trazado", |ui| {
+                for (l, d) in OFFSETS {
+                    item(ui, true, l, &mut |a| a.g_offset(d));
+                }
+            });
+        }
+        if many == 1 && n.class == "Image" {
+            ui.menu_button("Calcar imagen", |ui| {
+                for (l, k) in TRACES {
+                    item(ui, true, l, &mut |a| a.g_trace(k));
+                }
+            });
+        }
         ui.separator();
         let mut meta = n.meta.clone();
         meta.locked = !meta.locked;
@@ -1347,6 +1371,27 @@ pub fn image_section(app: &mut App, ui: &mut Ui, node: &Node) {
 impl Inputs {
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+}
+
+const OFFSETS: [(&str, f64); 7] = [("Hacia fuera 2", 2.0), ("Hacia fuera 4", 4.0), ("Hacia fuera 8", 8.0), ("Hacia fuera 16", 16.0), ("Hacia dentro 2", -2.0), ("Hacia dentro 4", -4.0), ("Hacia dentro 8", -8.0)];
+const TRACES: [(&str, usize); 4] = [("Blanco y negro", 2), ("4 colores", 4), ("8 colores", 8), ("16 colores", 16)];
+
+fn offset_menu(app: &mut App, ui: &mut Ui) {
+    for (label, d) in OFFSETS {
+        if ui.button(label).clicked() {
+            app.g_offset(d);
+            ui.close();
+        }
+    }
+}
+
+fn trace_menu(app: &mut App, ui: &mut Ui) {
+    for (label, k) in TRACES {
+        if ui.button(label).clicked() {
+            app.g_trace(k);
+            ui.close();
+        }
     }
 }
 

@@ -14,5 +14,6 @@ pub mod spatial;
 pub mod svg;
 pub mod temporal;
 pub mod text;
+pub mod trace;
 
 pub use vello_cpu::kurbo;
