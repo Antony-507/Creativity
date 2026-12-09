@@ -1,0 +1,32 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-fixture5",
+  "document_id": "doc-escena",
+  "name": "Escena",
+  "kind": "scene",
+  "revision": 0,
+  "roots": [
+    "n-cofre"
+  ],
+  "nodes": {
+    "n-caja": {
+      "id": "n-caja",
+      "class": "Part",
+      "name": "Caja",
+      "parent": "n-cofre",
+      "children": [],
+      "properties": {},
+      "meta": {}
+    },
+    "n-cofre": {
+      "id": "n-cofre",
+      "class": "Model",
+      "name": "Cofre",
+      "children": [
+        "n-caja"
+      ],
+      "properties": {},
+      "meta": {}
+    }
+  }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "creativity-animation"
+description = "Rig animation clips: keys, evaluation, FK editing, bake and Roblox export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+creativity-roblox.workspace = true
+creativity-graphics.workspace = true
+creativity-scene.workspace = true
+creativity-sync.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rbx_dom_weak = "4"
+rbx_xml = "3"
+rbx_types = "3"
+
+[dev-dependencies]
+creativity-session.workspace = true
+uuid.workspace = true

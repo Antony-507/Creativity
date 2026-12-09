@@ -1,0 +1,111 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-3afbd3557f53463eacaaf9455bbbadb0",
+  "name": "Corto",
+  "kind": "video",
+  "revision": 0,
+  "roots": [
+    "node-3d8ef964e6554f66965e796b01af041c"
+  ],
+  "nodes": {
+    "node-3d8ef964e6554f66965e796b01af041c": {
+      "id": "node-3d8ef964e6554f66965e796b01af041c",
+      "class": "Sequence",
+      "name": "Corto",
+      "children": [
+        "node-b67c983937044e82a20d4bbb6a936c33",
+        "node-fe034c90bd29405aae2a6a4103eaaf44",
+        "node-7515ec2b36604e9391dd92c1c5a1b8db",
+        "node-eb6ea5f5a7374274893d200c39682b67"
+      ],
+      "properties": {
+        "FpsDen": {
+          "type": "number",
+          "value": 1.0
+        },
+        "FpsNum": {
+          "type": "number",
+          "value": 30.0
+        },
+        "Height": {
+          "type": "number",
+          "value": 1080.0
+        },
+        "Width": {
+          "type": "number",
+          "value": 1920.0
+        }
+      },
+      "meta": {}
+    },
+    "node-7515ec2b36604e9391dd92c1c5a1b8db": {
+      "id": "node-7515ec2b36604e9391dd92c1c5a1b8db",
+      "class": "Lane",
+      "name": "Audio 1",
+      "parent": "node-3d8ef964e6554f66965e796b01af041c",
+      "children": [],
+      "properties": {
+        "Kind": {
+          "type": "enum",
+          "value": {
+            "enum": "VidLane",
+            "item": "Audio"
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-b67c983937044e82a20d4bbb6a936c33": {
+      "id": "node-b67c983937044e82a20d4bbb6a936c33",
+      "class": "Lane",
+      "name": "Vídeo 1",
+      "parent": "node-3d8ef964e6554f66965e796b01af041c",
+      "children": [],
+      "properties": {
+        "Kind": {
+          "type": "enum",
+          "value": {
+            "enum": "VidLane",
+            "item": "Video"
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-eb6ea5f5a7374274893d200c39682b67": {
+      "id": "node-eb6ea5f5a7374274893d200c39682b67",
+      "class": "Lane",
+      "name": "Audio 2",
+      "parent": "node-3d8ef964e6554f66965e796b01af041c",
+      "children": [],
+      "properties": {
+        "Kind": {
+          "type": "enum",
+          "value": {
+            "enum": "VidLane",
+            "item": "Audio"
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-fe034c90bd29405aae2a6a4103eaaf44": {
+      "id": "node-fe034c90bd29405aae2a6a4103eaaf44",
+      "class": "Lane",
+      "name": "Vídeo 2",
+      "parent": "node-3d8ef964e6554f66965e796b01af041c",
+      "children": [],
+      "properties": {
+        "Kind": {
+          "type": "enum",
+          "value": {
+            "enum": "VidLane",
+            "item": "Video"
+          }
+        }
+      },
+      "meta": {}
+    }
+  }
+}

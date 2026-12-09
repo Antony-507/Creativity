@@ -1,0 +1,12 @@
+[package]
+name = "creativity-document"
+description = "Creativity document model, project folder and persistence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

@@ -1,0 +1,82 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/desktop",
+    "apps/cli",
+    "apps/installer",
+    "crates/core",
+    "crates/document",
+    "crates/commands",
+    "crates/roblox",
+    "crates/sync",
+    "crates/bridge",
+    "crates/assets",
+    "crates/session",
+    "crates/jobs",
+    "crates/ui-editor",
+    "crates/graphics",
+    "crates/scene",
+    "crates/animation",
+    "crates/timeline",
+    "crates/mcp",
+    "crates/inference",
+    "crates/connectors",
+    "crates/team",
+    "crates/proposals",
+    "crates/relations",
+    "crates/webui",
+    "crates/native",
+    "crates/particles",
+    "crates/texturing",
+    "integrations/roblox-plugin",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+sha2 = "0.10"
+hex = "0.4"
+tiny_http = "0.12"
+ureq = { version = "2", features = ["json"] }
+clap = { version = "4", features = ["derive"] }
+rand = "0.8"
+creativity-core = { path = "crates/core" }
+creativity-document = { path = "crates/document" }
+creativity-commands = { path = "crates/commands" }
+creativity-roblox = { path = "crates/roblox" }
+creativity-sync = { path = "crates/sync" }
+creativity-bridge = { path = "crates/bridge" }
+creativity-assets = { path = "crates/assets" }
+creativity-session = { path = "crates/session" }
+creativity-jobs = { path = "crates/jobs" }
+creativity-ui-editor = { path = "crates/ui-editor" }
+creativity-graphics = { path = "crates/graphics" }
+creativity-scene = { path = "crates/scene" }
+creativity-animation = { path = "crates/animation" }
+creativity-timeline = { path = "crates/timeline" }
+creativity-mcp = { path = "crates/mcp" }
+creativity-inference = { path = "crates/inference" }
+creativity-connectors = { path = "crates/connectors" }
+creativity-team = { path = "crates/team" }
+creativity-proposals = { path = "crates/proposals" }
+creativity-relations = { path = "crates/relations" }
+creativity-webui = { path = "crates/webui" }
+creativity-native = { path = "crates/native" }
+creativity-particles = { path = "crates/particles" }
+creativity-texturing = { path = "crates/texturing" }
+creativity-plugin = { path = "integrations/roblox-plugin" }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+codegen-units = 4

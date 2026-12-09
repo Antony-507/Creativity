@@ -1,0 +1,44 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "name": "Fixture v5",
+  "documents": [
+    {
+      "document_id": "doc-f63d0121fc594f0db0b45d88a2371acf",
+      "path": "documents/doc-f63d0121fc594f0db0b45d88a2371acf.json",
+      "name": "HUD principal",
+      "kind": "ui"
+    },
+    {
+      "document_id": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+      "path": "documents/doc-8aaeee3f19bf48278e18c27102bc63c7.json",
+      "name": "Emblema",
+      "kind": "graphic"
+    },
+    {
+      "document_id": "doc-696307b0409940c280b40192bf0ba37d",
+      "path": "documents/doc-696307b0409940c280b40192bf0ba37d.json",
+      "name": "Insignia",
+      "kind": "scene"
+    },
+    {
+      "document_id": "doc-b7a49963fe63451eb103ca6c230f9ec1",
+      "path": "documents/doc-b7a49963fe63451eb103ca6c230f9ec1.json",
+      "name": "Personajes",
+      "kind": "scene"
+    },
+    {
+      "document_id": "doc-6149cb824534407abde9230b428d0fca",
+      "path": "documents/doc-6149cb824534407abde9230b428d0fca.json",
+      "name": "Saludo",
+      "kind": "animation"
+    },
+    {
+      "document_id": "doc-3afbd3557f53463eacaaf9455bbbadb0",
+      "path": "documents/doc-3afbd3557f53463eacaaf9455bbbadb0.json",
+      "name": "Corto",
+      "kind": "video"
+    }
+  ],
+  "created_with": "creativity 0.1.0"
+}

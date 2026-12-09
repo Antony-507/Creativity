@@ -1,0 +1,30 @@
+<!-- Instalador MSI de Creativity. Se genera con scripts\msi\msi.ps1 -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Creativity" Manufacturer="Creativity" Version="0.1.0" Language="3082" Codepage="65001"
+           UpgradeCode="6C1F2E7A-3B4D-4E8A-9C1F-2A7B5D3E9F10" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="Ya hay instalada una versión más nueva de Creativity." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="logo.ico" SourceFile="$(var.Raiz)\assets\brand\logo.ico" />
+    <Property Id="ARPPRODUCTICON" Value="logo.ico" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Creativity" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+    <ComponentGroup Id="Archivos" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Paquete)\**" />
+    </ComponentGroup>
+    <Component Id="Accesos" Directory="INSTALLFOLDER" Guid="9E2B7C41-5A3D-4F6E-8B1C-3D4E5F6A7B8C">
+      <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Creativity" Target="[INSTALLFOLDER]Creativity.exe" WorkingDirectory="INSTALLFOLDER" Icon="logo.ico" />
+      <Shortcut Id="Escritorio" Directory="DesktopFolder" Name="Creativity" Target="[INSTALLFOLDER]Creativity.exe" WorkingDirectory="INSTALLFOLDER" Icon="logo.ico" />
+      <RegistryValue Root="HKCU" Key="Software\Creativity" Name="instalado" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="QuitarCarpeta" On="uninstall" />
+    </Component>
+    <Feature Id="Principal" Title="Creativity">
+      <ComponentGroupRef Id="Archivos" />
+      <ComponentRef Id="Accesos" />
+    </Feature>
+  </Package>
+</Wix>

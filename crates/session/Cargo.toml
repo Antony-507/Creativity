@@ -1,0 +1,17 @@
+[package]
+name = "creativity-session"
+description = "Single editing session per document: project lock, command execution, recovery journal and save"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+creativity-roblox.workspace = true

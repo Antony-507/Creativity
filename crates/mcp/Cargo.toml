@@ -1,0 +1,32 @@
+[package]
+name = "creativity-mcp"
+description = "Creativity MCP server (stdio): inspection, typed commands, export and Studio diff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+creativity-roblox.workspace = true
+creativity-sync.workspace = true
+creativity-session.workspace = true
+creativity-assets.workspace = true
+creativity-jobs.workspace = true
+creativity-ui-editor.workspace = true
+creativity-graphics.workspace = true
+creativity-scene.workspace = true
+creativity-animation.workspace = true
+creativity-timeline.workspace = true
+creativity-texturing.workspace = true
+creativity-particles.workspace = true
+creativity-native.workspace = true
+creativity-webui.workspace = true
+creativity-relations.workspace = true
+creativity-proposals.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true

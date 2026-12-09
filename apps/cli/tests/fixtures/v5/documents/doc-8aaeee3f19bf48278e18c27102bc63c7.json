@@ -1,0 +1,274 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+  "name": "Emblema",
+  "kind": "graphic",
+  "revision": 0,
+  "roots": [
+    "node-a004b385289f4c849a0b07a3997808de"
+  ],
+  "nodes": {
+    "node-09174ba86228463e8ed494f73d17acfa": {
+      "id": "node-09174ba86228463e8ed494f73d17acfa",
+      "class": "Path",
+      "name": "Escudo",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.78431374,
+            "g": 0.19607843,
+            "b": 0.23529412
+          }
+        },
+        "Color2": {
+          "type": "color3",
+          "value": {
+            "r": 0.36862746,
+            "g": 0.05882353,
+            "b": 0.14117648
+          }
+        },
+        "D": {
+          "type": "string",
+          "value": "M50 0 C64 10 82 14 100 14 L100 58 C100 90 78 110 50 120 C22 110 0 90 0 58 L0 14 C18 14 36 10 50 0 Z"
+        },
+        "Fill": {
+          "type": "enum",
+          "value": {
+            "enum": "GfxFill",
+            "item": "Linear"
+          }
+        },
+        "Natural": {
+          "type": "vector2",
+          "value": {
+            "x": 100.0,
+            "y": 120.0
+          }
+        },
+        "Position": {
+          "type": "vector2",
+          "value": {
+            "x": 76.0,
+            "y": 40.0
+          }
+        },
+        "ShadowBlur": {
+          "type": "number",
+          "value": 18.0
+        },
+        "ShadowOffset": {
+          "type": "vector2",
+          "value": {
+            "x": 0.0,
+            "y": 10.0
+          }
+        },
+        "ShadowTransparency": {
+          "type": "number",
+          "value": 0.55
+        },
+        "Size": {
+          "type": "vector2",
+          "value": {
+            "x": 360.0,
+            "y": 432.0
+          }
+        },
+        "StrokeColor": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.84705883,
+            "b": 0.47058824
+          }
+        },
+        "Thickness": {
+          "type": "number",
+          "value": 14.0
+        }
+      },
+      "meta": {}
+    },
+    "node-5083aef889e6474992cfcdde612020a9": {
+      "id": "node-5083aef889e6474992cfcdde612020a9",
+      "class": "Output",
+      "name": "Vector",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "Format": {
+          "type": "enum",
+          "value": {
+            "enum": "GfxFormat",
+            "item": "Svg"
+          }
+        },
+        "Width": {
+          "type": "number",
+          "value": 512.0
+        }
+      },
+      "meta": {}
+    },
+    "node-5a0293b6a5cd43c0b3517ccfd964f193": {
+      "id": "node-5a0293b6a5cd43c0b3517ccfd964f193",
+      "class": "Polygon",
+      "name": "Estrella",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 0.827451,
+            "b": 0.3019608
+          }
+        },
+        "Inner": {
+          "type": "number",
+          "value": 0.45
+        },
+        "Position": {
+          "type": "vector2",
+          "value": {
+            "x": 166.0,
+            "y": 176.0
+          }
+        },
+        "Sides": {
+          "type": "number",
+          "value": 5.0
+        },
+        "Size": {
+          "type": "vector2",
+          "value": {
+            "x": 180.0,
+            "y": 180.0
+          }
+        },
+        "StrokeColor": {
+          "type": "color3",
+          "value": {
+            "r": 0.47843137,
+            "g": 0.2901961,
+            "b": 0.023529412
+          }
+        },
+        "Thickness": {
+          "type": "number",
+          "value": 6.923076923076923
+        }
+      },
+      "meta": {}
+    },
+    "node-762e9c787e814ae3b9ce8c2e24153b17": {
+      "id": "node-762e9c787e814ae3b9ce8c2e24153b17",
+      "class": "Text",
+      "name": "Lema",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "Align": {
+          "type": "enum",
+          "value": {
+            "enum": "GfxAlign",
+            "item": "Center"
+          }
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 0.95686275,
+            "b": 0.8392157
+          }
+        },
+        "Curve": {
+          "type": "string",
+          "value": "M126,166 C190,128 322,128 386,166"
+        },
+        "Text": {
+          "type": "string",
+          "value": "CAMPEONES"
+        },
+        "TextSize": {
+          "type": "number",
+          "value": 46.0
+        }
+      },
+      "meta": {}
+    },
+    "node-8822a8a4d234410dbdf2478ad404fb67": {
+      "id": "node-8822a8a4d234410dbdf2478ad404fb67",
+      "class": "Output",
+      "name": "Icono 128",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "State": {
+          "type": "string",
+          "value": ""
+        },
+        "Width": {
+          "type": "number",
+          "value": 128.0
+        }
+      },
+      "meta": {}
+    },
+    "node-a004b385289f4c849a0b07a3997808de": {
+      "id": "node-a004b385289f4c849a0b07a3997808de",
+      "class": "Artboard",
+      "name": "Emblema",
+      "children": [
+        "node-09174ba86228463e8ed494f73d17acfa",
+        "node-5a0293b6a5cd43c0b3517ccfd964f193",
+        "node-762e9c787e814ae3b9ce8c2e24153b17",
+        "node-cf8521165756474ca3e919741182dc6c",
+        "node-8822a8a4d234410dbdf2478ad404fb67",
+        "node-5083aef889e6474992cfcdde612020a9"
+      ],
+      "properties": {
+        "Position": {
+          "type": "vector2",
+          "value": {
+            "x": 0.0,
+            "y": 0.0
+          }
+        },
+        "Size": {
+          "type": "vector2",
+          "value": {
+            "x": 512.0,
+            "y": 512.0
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-cf8521165756474ca3e919741182dc6c": {
+      "id": "node-cf8521165756474ca3e919741182dc6c",
+      "class": "Output",
+      "name": "512",
+      "parent": "node-a004b385289f4c849a0b07a3997808de",
+      "children": [],
+      "properties": {
+        "State": {
+          "type": "string",
+          "value": ""
+        },
+        "Width": {
+          "type": "number",
+          "value": 512.0
+        }
+      },
+      "meta": {}
+    }
+  }
+}

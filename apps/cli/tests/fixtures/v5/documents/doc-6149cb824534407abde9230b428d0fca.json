@@ -1,0 +1,42 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-6149cb824534407abde9230b428d0fca",
+  "name": "Saludo",
+  "kind": "animation",
+  "revision": 0,
+  "roots": [
+    "node-78aec038bdcc4661b2bde1debc21acab"
+  ],
+  "nodes": {
+    "node-78aec038bdcc4661b2bde1debc21acab": {
+      "id": "node-78aec038bdcc4661b2bde1debc21acab",
+      "class": "Clip",
+      "name": "Saludo",
+      "children": [],
+      "properties": {
+        "Fingerprint": {
+          "type": "string",
+          "value": "b202c5011aa19579"
+        },
+        "Fps": {
+          "type": "number",
+          "value": 30.0
+        },
+        "Length": {
+          "type": "number",
+          "value": 60.0
+        },
+        "Rig": {
+          "type": "string",
+          "value": "node-9262fc85a2f54c99b0316500f612f801"
+        },
+        "Scene": {
+          "type": "string",
+          "value": "doc-b7a49963fe63451eb103ca6c230f9ec1"
+        }
+      },
+      "meta": {}
+    }
+  }
+}

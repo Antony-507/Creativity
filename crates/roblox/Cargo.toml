@@ -1,0 +1,19 @@
+[package]
+name = "creativity-roblox"
+description = "Roblox class/property allowlist, validation, fidelity report and rbxmx export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rbx_dom_weak = "4"
+rbx_xml = "3"
+rbx_types = "3"
+rbx_reflection_database = "3"
+
+[dev-dependencies]
+rbx_reflection = "7"

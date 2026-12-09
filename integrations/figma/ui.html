@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.45 Inter, "Segoe UI", sans-serif; margin: 16px; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #0d66b5; color: #fff; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #7ec3ff; outline-offset: 2px; }
+</style>
+<p>Selecciona los marcos que quieres llevar a Roblox. Incluye sus componentes en la selección para conservar el vínculo.</p>
+<button id="go">Exportar selección</button>
+<p id="out" role="status"></p>
+<script>
+  const out = document.getElementById("out");
+  document.getElementById("go").onclick = () => {
+    out.textContent = "Exportando…";
+    parent.postMessage({ pluginMessage: "export" }, "*");
+  };
+  onmessage = (e) => {
+    const m = e.data.pluginMessage;
+    if (!m) return;
+    if (m.error) {
+      out.textContent = m.error;
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([m.json], { type: "application/json" }));
+    a.download = m.name.replace(/[^\p{L}\p{N}_-]+/gu, "-") + ".json";
+    a.click();
+    out.textContent = "Listo. Ábrelo en Creativity con Archivo, Importar de Figma.";
+  };
+</script>

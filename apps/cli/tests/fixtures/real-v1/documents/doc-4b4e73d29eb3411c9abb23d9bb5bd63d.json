@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "project_id": "prj-02c67a84815b40edacb83b856c66da3c",
+  "document_id": "doc-4b4e73d29eb3411c9abb23d9bb5bd63d",
+  "name": "HUD principal",
+  "kind": "ui",
+  "revision": 4,
+  "roots": [
+    "node-8ea25c5ab85c4edbb17c78d6b802d116"
+  ],
+  "nodes": {
+    "node-8ea25c5ab85c4edbb17c78d6b802d116": {
+      "id": "node-8ea25c5ab85c4edbb17c78d6b802d116",
+      "class": "ScreenGui",
+      "name": "CreativityHUD",
+      "children": [],
+      "properties": {
+        "ResetOnSpawn": {
+          "type": "bool",
+          "value": false
+        },
+        "ZIndexBehavior": {
+          "type": "enum",
+          "value": {
+            "enum": "ZIndexBehavior",
+            "item": "Sibling"
+          }
+        }
+      },
+      "meta": {}
+    }
+  }
+}

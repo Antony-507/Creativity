@@ -1,0 +1,48 @@
+[package]
+name = "creativity-desktop"
+description = "Creativity desktop app (egui/eframe)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "Creativity"
+path = "src/main.rs"
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+creativity-roblox.workspace = true
+creativity-sync.workspace = true
+creativity-bridge.workspace = true
+creativity-assets.workspace = true
+creativity-session.workspace = true
+creativity-jobs.workspace = true
+creativity-plugin.workspace = true
+creativity-ui-editor.workspace = true
+creativity-graphics.workspace = true
+creativity-scene.workspace = true
+creativity-animation.workspace = true
+creativity-timeline.workspace = true
+creativity-mcp.workspace = true
+creativity-inference.workspace = true
+creativity-team.workspace = true
+creativity-texturing.workspace = true
+creativity-particles.workspace = true
+creativity-native.workspace = true
+creativity-webui.workspace = true
+creativity-relations.workspace = true
+creativity-proposals.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui_extras = { version = "0.38", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rfd = "0.15"
+cpal = "0.18"
+
+[dev-dependencies]
+egui_kittest = "0.38"
+ureq.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "creativity-proposals"
+description = "Implementaciones propias que unen texturas, partículas y Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+creativity-texturing.workspace = true
+creativity-particles.workspace = true
+creativity-relations.workspace = true
+creativity-animation.workspace = true
+creativity-scene.workspace = true
+creativity-core.workspace = true

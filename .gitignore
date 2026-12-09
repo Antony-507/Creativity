@@ -1,0 +1,5 @@
+target/
+dist/
+*.creativity-tmp
+node_modules/
+*.wixpdb

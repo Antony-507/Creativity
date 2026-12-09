@@ -1,0 +1,631 @@
+//! CPU rendering (vello_cpu). The canvas, the exports and the linked outputs
+//! all use this, so what you see is what is saved.
+
+use crate::geom;
+use crate::schema::{color, flag, get, num, vec2};
+use creativity_core::NodeId;
+use creativity_document::{Document, Node, Project};
+use image::RgbaImage;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use vello_cpu::color::{AlphaColor, PremulRgba8, Srgb};
+use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
+use vello_cpu::kurbo::{Affine, BezPath, Cap, Join, Point, Rect, Shape, Stroke, Vec2};
+use vello_cpu::peniko::{BlendMode, ColorStop, ColorStops, Compose, Fill, Gradient, ImageAlphaType, ImageQuality, ImageSampler, LinearGradientPosition, Mix, RadialGradientPosition};
+use vello_cpu::{Image, ImageSource, Mask, PaintType, PixelMetadata, Pixmap, RenderContext, Resources};
+
+/// Largest side of a rendered image.
+pub const MAX_SIDE: u32 = 8192;
+/// Files with more pixels are refused.
+const MAX_PIXELS: u64 = 64_000_000;
+
+/// Decoded project images.
+// ponytail: never evicted; add a size limit if projects hold hundreds of photos.
+#[derive(Default)]
+pub struct Images(Mutex<HashMap<String, Option<Arc<RgbaImage>>>>);
+
+impl Images {
+    pub fn get(&self, project: Option<&Project>, rel: &str) -> Option<Arc<RgbaImage>> {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = m.get(rel) {
+            return i.clone();
+        }
+        let img = project.and_then(|p| p.resolve(rel).ok()).and_then(|p| decode(&p)).map(Arc::new);
+        m.insert(rel.to_string(), img.clone());
+        img
+    }
+    pub fn share(&self, rel: &str, img: Arc<RgbaImage>) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), Some(img));
+    }
+    pub fn insert(&self, rel: &str, img: RgbaImage) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), Some(Arc::new(img)));
+    }
+}
+
+fn decode(path: &std::path::Path) -> Option<RgbaImage> {
+    let (w, h) = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?;
+    if w as u64 * h as u64 > MAX_PIXELS || w > u16::MAX as u32 || h > u16::MAX as u32 {
+        return None;
+    }
+    Some(image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?.to_rgba8())
+}
+
+pub struct Source<'a> {
+    pub project: Option<&'a Project>,
+    pub images: &'a Images,
+}
+
+/// One artboard, `width` pixels wide.
+pub fn artboard(doc: &Document, id: &NodeId, width: u32, src: &Source) -> Result<RgbaImage, String> {
+    let n = doc.get(id).filter(|n| n.class == "Artboard").ok_or("no es una mesa de trabajo")?;
+    let (w, h) = size_for(n, width);
+    if w > MAX_SIDE || h > MAX_SIDE {
+        return Err(format!("{w}×{h} supera el máximo de {MAX_SIDE} píxeles"));
+    }
+    let r = geom::artboard_rect(n);
+    let view = Affine::scale_non_uniform(w as f64 / r.width(), h as f64 / r.height()) * Affine::translate((-r.x0, -r.y0));
+    Ok(view_image(doc, std::slice::from_ref(id), view, w, h, src))
+}
+
+/// Pixel size of an artboard drawn `width` pixels wide.
+pub fn size_for(n: &Node, width: u32) -> (u32, u32) {
+    let r = geom::artboard_rect(n);
+    (width.max(1), ((width as f64 * r.height() / r.width()).round() as u32).max(1))
+}
+
+/// Artboards seen through `view` (canvas coordinates to pixels).
+pub fn view_image(doc: &Document, boards: &[NodeId], view: Affine, w: u32, h: u32, src: &Source) -> RgbaImage {
+    let (w, h) = (w.clamp(1, MAX_SIDE), h.clamp(1, MAX_SIDE));
+    let mut c = Canvas::new(w as u16, h as u16);
+    let r = Renderer { doc, src };
+    for id in boards {
+        let Some(n) = doc.get(id).filter(|n| n.class == "Artboard") else {
+            continue;
+        };
+        let rect = geom::artboard_rect(n);
+        let tf = view * Affine::translate((rect.x0, rect.y0));
+        let local = Rect::new(0.0, 0.0, rect.width(), rect.height());
+        c.ctx.set_transform(tf);
+        c.ctx.push_clip_layer(&local.to_path(0.1));
+        let alpha = 1.0 - num(n, "BackgroundTransparency");
+        if alpha > 0.0 {
+            c.ctx.set_transform(tf);
+            c.ctx.set_paint(rgba(color(n, "Background"), alpha));
+            c.ctx.fill_rect(&local);
+        }
+        r.children(&mut c, &n.children, tf);
+        c.ctx.pop_layer();
+    }
+    c.finish()
+}
+
+fn rgba(c: creativity_core::Color3, a: f64) -> AlphaColor<Srgb> {
+    AlphaColor::new([c.r.clamp(0.0, 1.0), c.g.clamp(0.0, 1.0), c.b.clamp(0.0, 1.0), a.clamp(0.0, 1.0) as f32])
+}
+
+/// Drawing surface that can hand back its pixels midway.
+struct Canvas {
+    ctx: RenderContext,
+    w: u16,
+    h: u16,
+}
+
+impl Canvas {
+    fn new(w: u16, h: u16) -> Self {
+        Self { ctx: RenderContext::new(w, h), w, h }
+    }
+
+    fn pixmap(&mut self) -> Pixmap {
+        let mut p = Pixmap::new(self.w, self.h);
+        self.ctx.flush();
+        self.ctx.render(&mut p, &mut Resources::new());
+        p
+    }
+
+    fn finish(mut self) -> RgbaImage {
+        let (w, h) = (self.w as u32, self.h as u32);
+        RgbaImage::from_raw(w, h, self.pixmap().take_rgba8(ImageAlphaType::Alpha)).expect("size matches")
+    }
+
+    /// Draw pixels that already are in this canvas's space.
+    fn blit(&mut self, p: Pixmap) {
+        let Some(r) = painted(&p) else { return };
+        self.ctx.set_transform(Affine::IDENTITY);
+        self.ctx.set_paint_transform(Affine::IDENTITY);
+        self.ctx.set_paint(Image { image: ImageSource::Pixmap(Arc::new(p)), sampler: ImageSampler { quality: ImageQuality::Low, ..Default::default() } });
+        self.ctx.fill_rect(&r);
+    }
+}
+
+/// Part of a pixmap with something on it; filters only pay for that.
+fn painted(p: &Pixmap) -> Option<Rect> {
+    let w = p.width() as usize;
+    let (mut x0, mut x1, mut y0, mut y1) = (w, 0, usize::MAX, 0);
+    for (y, row) in p.data().chunks_exact(w).enumerate() {
+        if let Some(a) = row.iter().position(|q| q.a > 0) {
+            let z = row.iter().rposition(|q| q.a > 0).unwrap_or(a);
+            (x0, x1) = (x0.min(a), x1.max(z + 1));
+            (y0, y1) = (y0.min(y), y + 1);
+        }
+    }
+    (x1 > 0).then(|| Rect::new(x0 as f64, y0 as f64, x1 as f64, y1 as f64))
+}
+
+struct Renderer<'a> {
+    doc: &'a Document,
+    src: &'a Source<'a>,
+}
+
+fn shown(n: &Node) -> bool {
+    !n.meta.editor_hidden && flag(n, "Visible")
+}
+
+impl Renderer<'_> {
+    /// Draw siblings bottom to top, with masks and adjustments.
+    fn children(&self, c: &mut Canvas, ids: &[NodeId], tf: Affine) {
+        let nodes: Vec<&Node> = ids.iter().filter_map(|i| self.doc.get(i)).filter(|n| crate::schema::is_layer(&n.class) && shown(n)).collect();
+        // Adjustments change what is below them, so they need real pixels.
+        if nodes.iter().any(|n| n.class == "Adjust") {
+            let mut sub = Canvas::new(c.w, c.h);
+            let mut from = 0;
+            for (i, n) in nodes.iter().enumerate() {
+                if n.class == "Adjust" {
+                    self.masked(&mut sub, &nodes[from..i], tf);
+                    let mut p = sub.pixmap();
+                    adjust_pixmap(&mut p, &Adjust::of(n));
+                    sub = Canvas::new(c.w, c.h);
+                    sub.blit(p);
+                    from = i + 1;
+                }
+            }
+            self.masked(&mut sub, &nodes[from..], tf);
+            c.blit(sub.pixmap());
+            return;
+        }
+        self.masked(c, &nodes, tf);
+    }
+
+    /// A mask shows the siblings above it only where it paints.
+    fn masked(&self, c: &mut Canvas, nodes: &[&Node], tf: Affine) {
+        let Some(i) = nodes.iter().position(|n| flag(n, "Mask")) else {
+            for n in nodes {
+                self.node(c, n, tf);
+            }
+            return;
+        };
+        for n in &nodes[..i] {
+            self.node(c, n, tf);
+        }
+        let mut m = Canvas::new(c.w, c.h);
+        self.node(&mut m, nodes[i], tf);
+        let mask = Mask::new_alpha(&m.pixmap());
+        // Rendered apart: masks must match the context's size, and a filter
+        // layer around this one may have shifted it.
+        let mut sub = Canvas::new(c.w, c.h);
+        sub.ctx.push_mask_layer(mask);
+        self.masked(&mut sub, &nodes[i + 1..], tf);
+        sub.ctx.pop_layer();
+        c.blit(sub.pixmap());
+    }
+
+    fn node(&self, c: &mut Canvas, n: &Node, parent: Affine) {
+        let tf = parent * geom::transform(self.doc, n);
+        let alpha = 1.0 - num(n, "Transparency");
+        if alpha <= 0.0 || tf.determinant().abs() < 1e-9 {
+            return;
+        }
+        let blend = blend(&get(n, "Blend"));
+        let mut layers = 0;
+        if alpha < 1.0 || blend != BlendMode::default() {
+            c.ctx.push_layer(None, Some(blend), Some(alpha as f32), None, None);
+            layers += 1;
+        }
+        // Effects are measured in document units whatever the rotation.
+        let k = tf.determinant().abs().sqrt();
+        let shadow = 1.0 - num(n, "ShadowTransparency");
+        let blur = num(n, "Blur") / 2.0 * k;
+        let content = |c: &mut Canvas| {
+            let mut inner = 0;
+            if blur > 0.05 {
+                c.ctx.set_transform(Affine::IDENTITY);
+                c.ctx.push_filter_layer(Filter::from_primitive(FilterPrimitive::gaussian_blur(blur as f32, EdgeMode::None)));
+                inner += 1;
+            }
+            self.content(c, n, tf);
+            for _ in 0..inner {
+                c.ctx.pop_layer();
+            }
+        };
+        if shadow > 0.0 {
+            // Drawn by hand: the shadow falls in artboard axes even when the
+            // layer is rotated.
+            let mut sub = Canvas::new(c.w, c.h);
+            content(&mut sub);
+            let mut p = sub.pixmap();
+            let col = color(n, "ShadowColor").to_rgb8();
+            c.blit_shadow(&mut p, col, shadow, parent, crate::geom::v(vec2(n, "ShadowOffset")), num(n, "ShadowBlur") / 2.0 * k);
+            c.blit(sub.pixmap());
+        } else {
+            content(c);
+        }
+        for _ in 0..layers {
+            c.ctx.pop_layer();
+        }
+    }
+
+    fn content(&self, c: &mut Canvas, n: &Node, tf: Affine) {
+        match n.class.as_str() {
+            "Group" => self.children(c, &n.children, tf),
+            "Paint" => self.paint(c, n, tf),
+            "Image" => self.image(c, n, tf),
+            _ => {
+                let path = geom::outline(self.doc, n);
+                if !path.is_empty() {
+                    shape(c, n, &path, tf);
+                }
+            }
+        }
+    }
+
+    fn paint(&self, c: &mut Canvas, n: &Node, tf: Affine) {
+        // Erasing must not reach what is under the layer.
+        c.ctx.push_layer(None, None, None, None, None);
+        for s in n.children.iter().filter_map(|i| self.doc.get(i)).filter(|s| s.class == "Stroke") {
+            let path = geom::parse(&get(s, "D")).unwrap_or_default();
+            if path.is_empty() {
+                continue;
+            }
+            let compose = if flag(s, "Erase") { Compose::DestOut } else { Compose::SrcOver };
+            c.ctx.push_layer(None, Some(BlendMode::new(Mix::Normal, compose)), Some((1.0 - num(s, "Transparency")) as f32), None, None);
+            let clip = geom::parse(&get(s, "Clip")).unwrap_or_default();
+            if !clip.is_empty() {
+                c.ctx.set_transform(tf);
+                c.ctx.push_clip_layer(&clip);
+            }
+            let (width, soft) = (num(s, "Width"), 1.0 - num(s, "Hardness"));
+            let std = width * soft / 4.0 * tf.determinant().abs().sqrt();
+            if std > 0.05 {
+                c.ctx.set_transform(Affine::IDENTITY);
+                c.ctx.push_filter_layer(Filter::from_primitive(FilterPrimitive::gaussian_blur(std as f32, EdgeMode::None)));
+            }
+            c.ctx.set_transform(tf);
+            c.ctx.set_paint(rgba(color(s, "Color"), 1.0));
+            if flag(s, "Filled") {
+                c.ctx.set_fill_rule(Fill::NonZero);
+                c.ctx.fill_path(&path);
+            } else {
+                // The soft edge reaches outside: keep the same visual width.
+                c.ctx.set_stroke(Stroke::new(width * (1.0 - soft * 0.5)).with_caps(Cap::Round).with_join(Join::Round));
+                c.ctx.stroke_path(&path);
+            }
+            if std > 0.05 {
+                c.ctx.pop_layer();
+            }
+            if !clip.is_empty() {
+                c.ctx.pop_layer();
+            }
+            c.ctx.pop_layer();
+        }
+        c.ctx.pop_layer();
+    }
+
+    fn image(&self, c: &mut Canvas, n: &Node, tf: Affine) {
+        let s = vec2(n, "Size");
+        let rect = Rect::new(0.0, 0.0, (s.x as f64).max(0.0), (s.y as f64).max(0.0));
+        let Some(img) = n.meta.local_image.as_ref().and_then(|rel| self.src.images.get(self.src.project, rel)) else {
+            // Placeholder, so a missing file is visible.
+            c.ctx.set_transform(tf);
+            c.ctx.set_paint(AlphaColor::<Srgb>::from_rgba8(150, 150, 160, 90));
+            c.ctx.fill_rect(&rect);
+            return;
+        };
+        let (iw, ih) = (img.width() as f64, img.height() as f64);
+        let (a, b) = (vec2(n, "CropMin"), vec2(n, "CropMax"));
+        let (x0, y0) = (a.x.clamp(0.0, 1.0) as f64 * iw, a.y.clamp(0.0, 1.0) as f64 * ih);
+        let (cw, ch) = ((b.x.clamp(0.0, 1.0) as f64 * iw - x0).max(1.0), (b.y.clamp(0.0, 1.0) as f64 * ih - y0).max(1.0));
+        // Shrink first when drawn much smaller: bilinear sampling would alias.
+        let k = tf.determinant().abs().sqrt();
+        let ratio = (cw / (rect.width() * k).max(1.0)).min(ch / (rect.height() * k).max(1.0));
+        let shrink = if ratio > 1.5 { ratio } else { 1.0 };
+        let mut px = if shrink > 1.0 { image::imageops::thumbnail(&*img, ((iw / shrink).round() as u32).max(1), ((ih / shrink).round() as u32).max(1)) } else { (*img).clone() };
+        let adj = Adjust::of(n);
+        if !adj.is_none() {
+            for p in px.pixels_mut() {
+                let [r, g, b, a] = p.0;
+                let o = adj.apply([r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0]);
+                p.0 = [(o[0] * 255.0).round() as u8, (o[1] * 255.0).round() as u8, (o[2] * 255.0).round() as u8, a];
+            }
+        }
+        let (sx, sy) = (px.width() as f64 / iw, px.height() as f64 / ih);
+        let (w, h) = (px.width() as u16, px.height() as u16);
+        let pm = Pixmap::from_parts(px.into_raw(), w, h, PixelMetadata { alpha_type: ImageAlphaType::Alpha, may_have_transparency: true });
+        c.ctx.set_transform(tf);
+        c.ctx.set_paint_transform(Affine::scale_non_uniform(rect.width() / (cw * sx), rect.height() / (ch * sy)) * Affine::translate((-x0 * sx, -y0 * sy)));
+        c.ctx.set_paint(Image { image: ImageSource::Pixmap(Arc::new(pm)), sampler: ImageSampler { quality: ImageQuality::Medium, ..Default::default() } });
+        c.ctx.fill_rect(&rect);
+        c.ctx.set_paint_transform(Affine::IDENTITY);
+    }
+}
+
+impl Canvas {
+    fn blit_shadow(&mut self, p: &mut Pixmap, col: [u8; 3], alpha: f64, parent: Affine, offset: Vec2, std: f64) {
+        let Some(r) = painted(p) else { return };
+        for px in p.data_mut() {
+            let a = (px.a as f64 * alpha).round() as u32;
+            let m = |c: u8| ((c as u32 * a + 127) / 255) as u8;
+            *px = PremulRgba8 { r: m(col[0]), g: m(col[1]), b: m(col[2]), a: a as u8 };
+        }
+        p.set_may_have_transparency(true);
+        let d = parent * Point::new(offset.x, offset.y) - parent * Point::ORIGIN;
+        let blurred = std > 0.05;
+        if blurred {
+            self.ctx.set_transform(Affine::IDENTITY);
+            self.ctx.push_filter_layer(Filter::from_primitive(FilterPrimitive::gaussian_blur(std as f32, EdgeMode::None)));
+        }
+        self.ctx.set_transform(Affine::translate(d));
+        self.ctx.set_paint_transform(Affine::IDENTITY);
+        self.ctx.set_paint(Image { image: ImageSource::Pixmap(Arc::new(p.clone())), sampler: ImageSampler { quality: ImageQuality::Medium, ..Default::default() } });
+        self.ctx.fill_rect(&r);
+        if blurred {
+            self.ctx.pop_layer();
+        }
+    }
+}
+
+fn shape(c: &mut Canvas, n: &Node, path: &BezPath, tf: Affine) {
+    c.ctx.set_transform(tf);
+    c.ctx.set_paint_transform(Affine::IDENTITY);
+    if let Some(p) = fill_paint(n, path.bounding_box()) {
+        c.ctx.set_paint(p);
+        c.ctx.set_fill_rule(if geom::even_odd(n) { Fill::EvenOdd } else { Fill::NonZero });
+        c.ctx.fill_path(path);
+    }
+    let t = num(n, "Thickness");
+    let alpha = 1.0 - num(n, "StrokeTransparency");
+    if t > 0.0 && alpha > 0.0 {
+        c.ctx.set_paint(rgba(color(n, "StrokeColor"), alpha));
+        c.ctx.set_stroke(Stroke::new(t).with_caps(Cap::Round).with_join(join(&get(n, "Join"))));
+        c.ctx.stroke_path(path);
+    }
+}
+
+pub fn join(s: &str) -> Join {
+    match s {
+        "Miter" => Join::Miter,
+        "Bevel" => Join::Bevel,
+        _ => Join::Round,
+    }
+}
+
+/// Gradient line through a box at an angle (0 = left to right, 90 = downwards).
+pub fn gradient_line(b: Rect, degrees: f64) -> (Point, Point) {
+    let a = degrees.to_radians();
+    let d = Vec2::new(a.cos(), a.sin());
+    let half = (b.width() * d.x.abs() + b.height() * d.y.abs()) / 2.0;
+    (b.center() - d * half, b.center() + d * half)
+}
+
+fn fill_paint(n: &Node, b: Rect) -> Option<PaintType> {
+    let (a1, a2) = (1.0 - num(n, "FillTransparency"), 1.0 - num(n, "FillTransparency2"));
+    let c1 = rgba(color(n, "Color"), a1);
+    let stops = || ColorStops::from([ColorStop::from((0.0, c1)), ColorStop::from((1.0, rgba(color(n, "Color2"), a2)))].as_slice());
+    Some(match get(n, "Fill").as_str() {
+        "None" => return None,
+        "Linear" => {
+            let (start, end) = gradient_line(b, num(n, "GradientAngle"));
+            Gradient { kind: LinearGradientPosition { start, end }.into(), stops: stops(), ..Default::default() }.into()
+        }
+        "Radial" => {
+            let r = (b.width().max(b.height()) / 2.0).max(0.01) as f32;
+            Gradient { kind: RadialGradientPosition { start_center: b.center(), start_radius: 0.0, end_center: b.center(), end_radius: r }.into(), stops: stops(), ..Default::default() }.into()
+        }
+        _ => c1.into(),
+    })
+}
+
+fn blend(s: &str) -> BlendMode {
+    let mix = match s {
+        "Multiply" => Mix::Multiply,
+        "Screen" => Mix::Screen,
+        "Overlay" => Mix::Overlay,
+        "Darken" => Mix::Darken,
+        "Lighten" => Mix::Lighten,
+        "ColorDodge" => Mix::ColorDodge,
+        "ColorBurn" => Mix::ColorBurn,
+        "HardLight" => Mix::HardLight,
+        "SoftLight" => Mix::SoftLight,
+        "Difference" => Mix::Difference,
+        "Add" => return BlendMode::new(Mix::Normal, Compose::Plus),
+        _ => Mix::Normal,
+    };
+    BlendMode::new(mix, Compose::SrcOver)
+}
+
+pub struct Adjust {
+    brightness: f32,
+    contrast: f32,
+    saturation: f32,
+    hue: [f32; 2],
+}
+
+impl Adjust {
+    pub fn of(n: &Node) -> Self {
+        let h = (num(n, "Hue") as f32).to_radians();
+        Self { brightness: num(n, "Brightness") as f32, contrast: num(n, "Contrast") as f32, saturation: num(n, "Saturation") as f32, hue: [h.cos(), h.sin()] }
+    }
+    pub fn is_none(&self) -> bool {
+        self.brightness == 0.0 && self.contrast == 0.0 && self.saturation == 0.0 && self.hue[1] == 0.0 && self.hue[0] > 0.0
+    }
+    /// Straight RGB in and out.
+    pub fn apply(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let [r, g, b] = rgb;
+        let (c, s) = (self.hue[0], self.hue[1]);
+        // Luminance-preserving hue rotation (the one SVG defines).
+        let m = [
+            [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928],
+            [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283],
+            [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072],
+        ];
+        let mut o = m.map(|row| row[0] * r + row[1] * g + row[2] * b);
+        let l = 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2];
+        // Contrast 1 triples the distance to middle gray; -1 flattens it.
+        let k = if self.contrast > 0.0 { 1.0 + self.contrast * 2.0 } else { 1.0 + self.contrast };
+        for v in &mut o {
+            *v = l + (*v - l) * (1.0 + self.saturation);
+            *v = ((*v - 0.5) * k + 0.5 + self.brightness).clamp(0.0, 1.0);
+        }
+        o
+    }
+}
+
+fn adjust_pixmap(p: &mut Pixmap, adj: &Adjust) {
+    if adj.is_none() {
+        return;
+    }
+    for px in p.data_mut() {
+        if px.a == 0 {
+            continue;
+        }
+        let a = px.a as f32;
+        let o = adj.apply([px.r as f32 / a, px.g as f32 / a, px.b as f32 / a].map(|v| v.min(1.0)));
+        let m = |v: f32| (v * a).round() as u8;
+        *px = PremulRgba8 { r: m(o[0]), g: m(o[1]), b: m(o[2]), a: px.a };
+    }
+}
+
+pub fn png(img: &RgbaImage) -> Result<Vec<u8>, String> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::write_buffer_with_format(&mut out, img, img.width(), img.height(), image::ExtendedColorType::Rgba8, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
+/// JPEG has no transparency: it is flattened over white.
+pub fn jpeg(img: &RgbaImage, quality: u8) -> Result<Vec<u8>, String> {
+    let rgb: Vec<u8> = img
+        .pixels()
+        .flat_map(|p| {
+            let a = p.0[3] as u32;
+            [0, 1, 2].map(|i| ((p.0[i] as u32 * a + 255 * (255 - a) + 127) / 255) as u8)
+        })
+        .collect();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100)).encode(&rgb, img.width(), img.height(), image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::geom::tests::{add, board, vec};
+    use creativity_core::{Color3, Value};
+
+    pub fn draw(d: &Document, a: &NodeId, w: u32) -> RgbaImage {
+        artboard(d, a, w, &Source { project: None, images: &Images::default() }).unwrap()
+    }
+    fn rect(x: f32, y: f32, w: f32, h: f32, c: [u8; 3]) -> Node {
+        Node::new("Rectangle", "r").prop("Position", vec(x, y)).prop("Size", vec(w, h)).prop("Color", Value::Color3(Color3::rgb8(c[0], c[1], c[2])))
+    }
+    fn near(a: image::Rgba<u8>, b: [u8; 4]) -> bool {
+        a.0.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 3)
+    }
+    const RED: [u8; 3] = [255, 0, 0];
+
+    #[test]
+    fn fills_scale_and_stay_transparent_outside() {
+        let (mut d, a) = board(10.0, 20.0);
+        add(&mut d, Some(&a), rect(0.0, 0.0, 5.0, 20.0, RED));
+        let i = draw(&d, &a, 40);
+        assert_eq!(i.dimensions(), (40, 80));
+        assert!(near(*i.get_pixel(5, 40), [255, 0, 0, 255]) && near(*i.get_pixel(30, 40), [0, 0, 0, 0]));
+        assert!(artboard(&d, &a, 9000, &Source { project: None, images: &Images::default() }).is_err());
+    }
+
+    #[test]
+    fn opacity_blend_and_gradient() {
+        let (mut d, a) = board(10.0, 10.0);
+        d.set_property(&a, "BackgroundTransparency", Some(Value::Number(0.0))).unwrap();
+        add(&mut d, Some(&a), rect(0.0, 0.0, 5.0, 10.0, RED).prop("Transparency", Value::Number(0.5)));
+        add(&mut d, Some(&a), rect(5.0, 0.0, 5.0, 10.0, [255, 255, 0]).prop("Blend", Value::enum_item("GfxBlend", "Multiply")));
+        let i = draw(&d, &a, 10);
+        assert!(near(*i.get_pixel(2, 5), [255, 128, 128, 255]), "{:?}", i.get_pixel(2, 5));
+        assert!(near(*i.get_pixel(7, 5), [255, 255, 0, 255]));
+        let (mut d, a) = board(100.0, 10.0);
+        add(
+            &mut d,
+            Some(&a),
+            rect(0.0, 0.0, 100.0, 10.0, [0, 0, 0]).prop("Fill", Value::enum_item("GfxFill", "Linear")).prop("GradientAngle", Value::Number(0.0)).prop("Color2", Value::Color3(Color3::rgb8(255, 255, 255))),
+        );
+        let i = draw(&d, &a, 100);
+        assert!(i.get_pixel(5, 5).0[0] < 30 && i.get_pixel(95, 5).0[0] > 225 && i.get_pixel(50, 5).0[0].abs_diff(128) < 12);
+    }
+
+    #[test]
+    fn masks_clip_only_what_is_above() {
+        let (mut d, a) = board(30.0, 10.0);
+        add(&mut d, Some(&a), rect(0.0, 0.0, 10.0, 10.0, [0, 0, 255]));
+        add(&mut d, Some(&a), rect(10.0, 0.0, 10.0, 10.0, [9, 9, 9]).prop("Mask", Value::Bool(true)));
+        add(&mut d, Some(&a), rect(0.0, 0.0, 30.0, 10.0, RED));
+        let i = draw(&d, &a, 30);
+        assert!(near(*i.get_pixel(5, 5), [0, 0, 255, 255]) && near(*i.get_pixel(15, 5), [255, 0, 0, 255]) && near(*i.get_pixel(25, 5), [0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn erasing_stays_inside_its_layer_and_selection() {
+        let (mut d, a) = board(30.0, 10.0);
+        add(&mut d, Some(&a), rect(0.0, 0.0, 30.0, 10.0, RED));
+        let p = add(&mut d, Some(&a), Node::new("Paint", "p"));
+        let st = |d: &str| Node::new("Stroke", "s").prop("D", Value::String(d.into())).prop("Width", Value::Number(10.0));
+        add(&mut d, Some(&p), st("M0 5 L30 5").prop("Color", Value::Color3(Color3::rgb8(0, 255, 0))));
+        add(&mut d, Some(&p), st("M15 5 L30 5").prop("Erase", Value::Bool(true)).prop("Clip", Value::String("M0 0 H20 V10 H0 Z".into())));
+        let i = draw(&d, &a, 30);
+        assert!(near(*i.get_pixel(5, 5), [0, 255, 0, 255]), "painted");
+        assert!(near(*i.get_pixel(17, 5), [255, 0, 0, 255]), "erased down to the rectangle");
+        assert!(near(*i.get_pixel(25, 5), [0, 255, 0, 255]), "outside the selection");
+    }
+
+    #[test]
+    fn adjustments_and_images() {
+        let (mut d, a) = board(20.0, 10.0);
+        add(&mut d, Some(&a), rect(0.0, 0.0, 10.0, 10.0, RED));
+        add(&mut d, Some(&a), Node::new("Adjust", "g").prop("Saturation", Value::Number(-1.0)));
+        add(&mut d, Some(&a), rect(10.0, 0.0, 10.0, 10.0, RED));
+        let i = draw(&d, &a, 20);
+        let g = i.get_pixel(5, 5).0;
+        assert!(g[0] == g[1] && g[1] == g[2] && g[3] == 255, "{g:?}");
+        assert!(near(*i.get_pixel(15, 5), [255, 0, 0, 255]), "above the adjustment");
+
+        let images = Images::default();
+        images.insert("x.png", RgbaImage::from_fn(40, 10, |x, _| image::Rgba(if x < 20 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })));
+        let (mut d, a) = board(20.0, 10.0);
+        let mut n = Node::new("Image", "i").prop("Size", vec(20.0, 10.0)).prop("CropMin", vec(0.25, 0.0));
+        n.meta.local_image = Some("x.png".into());
+        add(&mut d, Some(&a), n);
+        let i = artboard(&d, &a, 30, &Source { project: None, images: &images }).unwrap();
+        assert!(near(*i.get_pixel(3, 7), [255, 0, 0, 255]) && near(*i.get_pixel(15, 7), [0, 0, 255, 255]), "{:?}", i.get_pixel(15, 7));
+        let hue = Adjust::of(&Node::new("Adjust", "h").prop("Hue", Value::Number(180.0))).apply([1.0, 0.0, 0.0]);
+        assert!(hue[0] < 0.1 && hue[1] > 0.3);
+    }
+
+    #[test]
+    fn shadows_fall_down_even_if_rotated() {
+        for turn in [0.0, 90.0] {
+            let (mut d, a) = board(60.0, 60.0);
+            add(
+                &mut d,
+                Some(&a),
+                rect(20.0, 20.0, 20.0, 20.0, RED).prop("Rotation", Value::Number(turn)).prop("ShadowTransparency", Value::Number(0.0)).prop("ShadowOffset", vec(0.0, 14.0)).prop("ShadowBlur", Value::Number(0.0)),
+            );
+            let i = draw(&d, &a, 60);
+            assert!(near(*i.get_pixel(30, 48), [0, 0, 0, 255]), "{turn}: {:?}", i.get_pixel(30, 48));
+            assert!(near(*i.get_pixel(30, 30), [255, 0, 0, 255]) && near(*i.get_pixel(30, 12), [0, 0, 0, 0]));
+        }
+    }
+
+    #[test]
+    fn jpeg_is_flattened_over_white() {
+        let i = RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 0]));
+        let back = image::load_from_memory(&jpeg(&i, 95).unwrap()).unwrap().to_rgb8();
+        assert!(back.get_pixel(4, 4).0.iter().all(|c| *c > 250));
+        assert_eq!(image::load_from_memory(&png(&i).unwrap()).unwrap().to_rgba8(), i);
+    }
+}

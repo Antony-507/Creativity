@@ -1,0 +1,26 @@
+[package]
+name = "creativity-timeline"
+description = "Video sequences: rational time, lanes, composition, audio mix, codecs out of process and export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+creativity-assets.workspace = true
+creativity-graphics.workspace = true
+creativity-scene.workspace = true
+creativity-animation.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rbx_dom_weak = "4"
+rbx_xml = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[dev-dependencies]
+creativity-session.workspace = true
+creativity-jobs.workspace = true
+mlua = { version = "0.10", features = ["luau", "serialize", "vendored"] }
+uuid.workspace = true

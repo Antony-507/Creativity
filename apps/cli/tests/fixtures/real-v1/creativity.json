@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "project_id": "prj-02c67a84815b40edacb83b856c66da3c",
+  "name": "Documents",
+  "documents": [
+    {
+      "document_id": "doc-4b4e73d29eb3411c9abb23d9bb5bd63d",
+      "path": "documents/doc-4b4e73d29eb3411c9abb23d9bb5bd63d.json",
+      "name": "HUD principal",
+      "kind": "ui"
+    },
+    {
+      "document_id": "doc-0b86b26f78544073a39d176c379692e0",
+      "path": "documents/doc-0b86b26f78544073a39d176c379692e0.json",
+      "name": "Escena",
+      "kind": "scene"
+    }
+  ],
+  "created_with": "creativity 0.1.0"
+}

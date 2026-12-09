@@ -1,0 +1,249 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-696307b0409940c280b40192bf0ba37d",
+  "name": "Insignia",
+  "kind": "scene",
+  "revision": 2,
+  "roots": [
+    "node-871173d5e83241f28438fc9332aa11e0"
+  ],
+  "nodes": {
+    "node-871173d5e83241f28438fc9332aa11e0": {
+      "id": "node-871173d5e83241f28438fc9332aa11e0",
+      "class": "Model",
+      "name": "Emblema",
+      "children": [
+        "node-eb73b2c33a7945da882a430f6cf42468",
+        "node-9d60c089c6e44c1a905cbd50425398ee",
+        "node-bcfb42fcd7444899bd452b54b6bb70c2"
+      ],
+      "properties": {
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 4.31098,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-9d60c089c6e44c1a905cbd50425398ee": {
+      "id": "node-9d60c089c6e44c1a905cbd50425398ee",
+      "class": "MeshPart",
+      "name": "Estrella",
+      "parent": "node-871173d5e83241f28438fc9332aa11e0",
+      "children": [],
+      "properties": {
+        "Bevel": {
+          "type": "number",
+          "value": 0.08
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -0.01859,
+            "y": -0.95795,
+            "z": 0.27,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 0.827451,
+            "b": 0.3019608
+          }
+        },
+        "Depth": {
+          "type": "number",
+          "value": 0.5
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Mesh": {
+          "type": "string",
+          "value": "assets/derived/Estrella-f29ef4719556.glb"
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 2.67485,
+            "y": 2.54393,
+            "z": 0.5
+          }
+        }
+      },
+      "meta": {
+        "graphic": {
+          "document": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+          "output": "node-5a0293b6a5cd43c0b3517ccfd964f193",
+          "hash": "17115cbbb61aa0c001e6932054a551475a31d74153d2a98873c6b835dd640234"
+        }
+      }
+    },
+    "node-bcfb42fcd7444899bd452b54b6bb70c2": {
+      "id": "node-bcfb42fcd7444899bd452b54b6bb70c2",
+      "class": "MeshPart",
+      "name": "Lema",
+      "parent": "node-871173d5e83241f28438fc9332aa11e0",
+      "children": [],
+      "properties": {
+        "Bevel": {
+          "type": "number",
+          "value": 0.08
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.01859,
+            "y": 0.95795,
+            "z": 0.54,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 0.95686275,
+            "b": 0.8392157
+          }
+        },
+        "Depth": {
+          "type": "number",
+          "value": 0.5
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Mesh": {
+          "type": "string",
+          "value": "assets/derived/Lema-8f7b09fadbd8.glb"
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 4.52462,
+            "y": 0.92422,
+            "z": 0.5
+          }
+        }
+      },
+      "meta": {
+        "graphic": {
+          "document": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+          "output": "node-762e9c787e814ae3b9ce8c2e24153b17",
+          "hash": "c5e1c9bc3820e2ecb7fe7f122b934b7b80360befb3f64327c14047b5d0d4cbea"
+        }
+      }
+    },
+    "node-e51b28d2722a49ce97f96d3897ad2278": {
+      "id": "node-e51b28d2722a49ce97f96d3897ad2278",
+      "class": "SurfaceAppearance",
+      "name": "Material",
+      "parent": "node-eb73b2c33a7945da882a430f6cf42468",
+      "children": [],
+      "properties": {
+        "ColorFile": {
+          "type": "string",
+          "value": "assets/derived/Emblema-512-eda5e84b1436.png"
+        }
+      },
+      "meta": {
+        "graphic": {
+          "document": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+          "output": "node-cf8521165756474ca3e919741182dc6c",
+          "hash": "beb4c067b8045f3a50e97684c312e283b89493638444684d9699cfc7d70fd0a0"
+        }
+      }
+    },
+    "node-eb73b2c33a7945da882a430f6cf42468": {
+      "id": "node-eb73b2c33a7945da882a430f6cf42468",
+      "class": "MeshPart",
+      "name": "Escudo",
+      "parent": "node-871173d5e83241f28438fc9332aa11e0",
+      "children": [
+        "node-e51b28d2722a49ce97f96d3897ad2278"
+      ],
+      "properties": {
+        "Bevel": {
+          "type": "number",
+          "value": 0.08
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -0.01859,
+            "y": -0.93598,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.78431374,
+            "g": 0.19607843,
+            "b": 0.23529412
+          }
+        },
+        "Depth": {
+          "type": "number",
+          "value": 0.5
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Mesh": {
+          "type": "string",
+          "value": "assets/derived/Escudo-567d7d0ad628.glb"
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 5.625,
+            "y": 6.75,
+            "z": 0.5
+          }
+        }
+      },
+      "meta": {
+        "graphic": {
+          "document": "doc-8aaeee3f19bf48278e18c27102bc63c7",
+          "output": "node-09174ba86228463e8ed494f73d17acfa",
+          "hash": "f68879622aa6a580c85954232b06f32a73a145867dba4e3abe519f76d2fd519b"
+        }
+      }
+    }
+  }
+}

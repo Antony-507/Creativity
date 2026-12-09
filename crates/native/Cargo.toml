@@ -1,0 +1,16 @@
+[package]
+name = "creativity-native"
+description = "Núcleo en C y ensamblador con ABI C y render por CPU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+png = "0.18"
+creativity-scene.workspace = true
+creativity-document.workspace = true
+creativity-core.workspace = true
+creativity-graphics.workspace = true
+
+[build-dependencies]
+cc = "1.12"

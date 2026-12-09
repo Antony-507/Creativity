@@ -1,0 +1,16 @@
+//! Graphic documents (plan §6): vector shapes, text, images, brush paint,
+//! linked outputs and atlases. No GUI toolkit here.
+
+pub mod derive;
+pub mod editorial;
+pub mod geom;
+pub mod ops;
+pub mod presets;
+pub mod render;
+pub mod schema;
+pub mod spatial;
+pub mod svg;
+pub mod temporal;
+pub mod text;
+
+pub use vello_cpu::kurbo;

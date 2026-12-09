@@ -1,0 +1,43 @@
+[package]
+name = "creativity-cli"
+description = "Creativity command line: projects, commands, export, Studio bridge and plugin packaging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "creativity-cli"
+path = "src/main.rs"
+
+[dependencies]
+creativity-core.workspace = true
+creativity-document.workspace = true
+creativity-commands.workspace = true
+creativity-roblox.workspace = true
+creativity-sync.workspace = true
+creativity-bridge.workspace = true
+creativity-assets.workspace = true
+creativity-plugin.workspace = true
+creativity-session.workspace = true
+creativity-mcp.workspace = true
+creativity-ui-editor.workspace = true
+creativity-graphics.workspace = true
+creativity-scene.workspace = true
+creativity-animation.workspace = true
+creativity-timeline.workspace = true
+creativity-inference.workspace = true
+creativity-connectors.workspace = true
+creativity-team.workspace = true
+creativity-texturing.workspace = true
+creativity-particles.workspace = true
+creativity-native.workspace = true
+creativity-webui.workspace = true
+creativity-relations.workspace = true
+creativity-proposals.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true

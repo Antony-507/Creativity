@@ -1,0 +1,9 @@
+[package]
+name = "creativity-jobs"
+description = "Background job queue with cancellation, progress and bounded concurrency"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

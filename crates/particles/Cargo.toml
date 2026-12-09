@@ -1,0 +1,13 @@
+[package]
+name = "creativity-particles"
+description = "Partículas y simulación"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+png = "0.18"
+
+[dev-dependencies]
+serde_json.workspace = true

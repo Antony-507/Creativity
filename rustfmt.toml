@@ -1,0 +1,3 @@
+# Estilo del proyecto: líneas largas (lo que ya usaba el código).
+max_width = 220
+use_small_heuristics = "Max"

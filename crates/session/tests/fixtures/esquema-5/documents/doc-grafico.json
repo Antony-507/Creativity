@@ -1,0 +1,55 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-fixture5",
+  "document_id": "doc-grafico",
+  "name": "Icono",
+  "kind": "graphic",
+  "revision": 0,
+  "roots": [
+    "n-mesa"
+  ],
+  "nodes": {
+    "n-circulo": {
+      "id": "n-circulo",
+      "class": "Ellipse",
+      "name": "Circulo",
+      "parent": "n-mesa",
+      "children": [],
+      "properties": {},
+      "meta": {}
+    },
+    "n-mesa": {
+      "id": "n-mesa",
+      "class": "Artboard",
+      "name": "Mesa",
+      "children": [
+        "n-circulo",
+        "n-salida"
+      ],
+      "properties": {
+        "Size": {
+          "type": "vector2",
+          "value": {
+            "x": 64.0,
+            "y": 64.0
+          }
+        }
+      },
+      "meta": {}
+    },
+    "n-salida": {
+      "id": "n-salida",
+      "class": "Output",
+      "name": "64",
+      "parent": "n-mesa",
+      "children": [],
+      "properties": {
+        "Width": {
+          "type": "number",
+          "value": 64.0
+        }
+      },
+      "meta": {}
+    }
+  }
+}

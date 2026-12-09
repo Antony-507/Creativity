@@ -1,0 +1,21 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-fixture5",
+  "document_id": "doc-video",
+  "name": "Intro",
+  "kind": "video",
+  "revision": 0,
+  "roots": [
+    "n-secuencia"
+  ],
+  "nodes": {
+    "n-secuencia": {
+      "id": "n-secuencia",
+      "class": "Sequence",
+      "name": "Intro",
+      "children": [],
+      "properties": {},
+      "meta": {}
+    }
+  }
+}

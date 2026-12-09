@@ -1,0 +1,38 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-fixture5",
+  "name": "Formato actual",
+  "documents": [
+    {
+      "document_id": "doc-ui",
+      "path": "documents/doc-ui.json",
+      "name": "HUD principal",
+      "kind": "ui"
+    },
+    {
+      "document_id": "doc-grafico",
+      "path": "documents/doc-grafico.json",
+      "name": "Icono",
+      "kind": "graphic"
+    },
+    {
+      "document_id": "doc-escena",
+      "path": "documents/doc-escena.json",
+      "name": "Escena",
+      "kind": "scene"
+    },
+    {
+      "document_id": "doc-animacion",
+      "path": "documents/doc-animacion.json",
+      "name": "Saludo",
+      "kind": "animation"
+    },
+    {
+      "document_id": "doc-video",
+      "path": "documents/doc-video.json",
+      "name": "Intro",
+      "kind": "video"
+    }
+  ],
+  "created_with": "creativity 0.1.0"
+}

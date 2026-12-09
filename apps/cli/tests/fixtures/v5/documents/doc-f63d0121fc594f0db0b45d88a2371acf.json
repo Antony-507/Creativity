@@ -1,0 +1,412 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-f63d0121fc594f0db0b45d88a2371acf",
+  "name": "HUD principal",
+  "kind": "ui",
+  "revision": 0,
+  "roots": [
+    "node-a8f125809d0c4aeca90dd6f6eb00d55b"
+  ],
+  "nodes": {
+    "node-377f11124d204d35aa0d2278f8adb6ca": {
+      "id": "node-377f11124d204d35aa0d2278f8adb6ca",
+      "class": "Frame",
+      "name": "HealthBar",
+      "parent": "node-a8f125809d0c4aeca90dd6f6eb00d55b",
+      "children": [
+        "node-3ed973f7365c4d068a50deab889e35f3",
+        "node-c035a1d62d884cb8b35c407f0f8302ce",
+        "node-ed255ff98dc6435b8c5f4089f980ee24",
+        "node-48457a307b714be28ddfa8cd2dc65f10"
+      ],
+      "properties": {
+        "AnchorPoint": {
+          "type": "vector2",
+          "value": {
+            "x": 0.0,
+            "y": 1.0
+          }
+        },
+        "BackgroundColor3": {
+          "type": "color3",
+          "value": {
+            "r": 0.09411765,
+            "g": 0.09411765,
+            "b": 0.11764706
+          }
+        },
+        "BackgroundTransparency": {
+          "type": "number",
+          "value": 0.2
+        },
+        "BorderSizePixel": {
+          "type": "number",
+          "value": 0.0
+        },
+        "Position": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.0,
+              "offset": 24
+            },
+            "y": {
+              "scale": 1.0,
+              "offset": -24
+            }
+          }
+        },
+        "Size": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.0,
+              "offset": 320
+            },
+            "y": {
+              "scale": 0.0,
+              "offset": 34
+            }
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-3ed973f7365c4d068a50deab889e35f3": {
+      "id": "node-3ed973f7365c4d068a50deab889e35f3",
+      "class": "UICorner",
+      "name": "Corner",
+      "parent": "node-377f11124d204d35aa0d2278f8adb6ca",
+      "children": [],
+      "properties": {
+        "CornerRadius": {
+          "type": "udim",
+          "value": {
+            "scale": 0.0,
+            "offset": 8
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-48457a307b714be28ddfa8cd2dc65f10": {
+      "id": "node-48457a307b714be28ddfa8cd2dc65f10",
+      "class": "TextLabel",
+      "name": "HealthLabel",
+      "parent": "node-377f11124d204d35aa0d2278f8adb6ca",
+      "children": [],
+      "properties": {
+        "BackgroundTransparency": {
+          "type": "number",
+          "value": 1.0
+        },
+        "Font": {
+          "type": "enum",
+          "value": {
+            "enum": "Font",
+            "item": "GothamBold"
+          }
+        },
+        "Size": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 1.0,
+              "offset": 0
+            },
+            "y": {
+              "scale": 1.0,
+              "offset": 0
+            }
+          }
+        },
+        "Text": {
+          "type": "string",
+          "value": "80 / 100"
+        },
+        "TextColor3": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0
+          }
+        },
+        "TextSize": {
+          "type": "number",
+          "value": 18.0
+        },
+        "ZIndex": {
+          "type": "number",
+          "value": 2.0
+        }
+      },
+      "meta": {}
+    },
+    "node-5b4b92d7e0774fb7909e47b561384198": {
+      "id": "node-5b4b92d7e0774fb7909e47b561384198",
+      "class": "ImageLabel",
+      "name": "AbilityIcon",
+      "parent": "node-b5659c52fa1b4c3eb1039f4f0c6365e1",
+      "children": [],
+      "properties": {
+        "AnchorPoint": {
+          "type": "vector2",
+          "value": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "BackgroundTransparency": {
+          "type": "number",
+          "value": 1.0
+        },
+        "Position": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.5,
+              "offset": 0
+            },
+            "y": {
+              "scale": 0.42,
+              "offset": 0
+            }
+          }
+        },
+        "ScaleType": {
+          "type": "enum",
+          "value": {
+            "enum": "ScaleType",
+            "item": "Fit"
+          }
+        },
+        "Size": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.0,
+              "offset": 52
+            },
+            "y": {
+              "scale": 0.0,
+              "offset": 52
+            }
+          }
+        }
+      },
+      "meta": {
+        "local_image": "assets/originals/ability-icon.png"
+      }
+    },
+    "node-8b9e34bc03ed4d6dbd24235d96f35d9f": {
+      "id": "node-8b9e34bc03ed4d6dbd24235d96f35d9f",
+      "class": "UICorner",
+      "name": "Corner",
+      "parent": "node-ed255ff98dc6435b8c5f4089f980ee24",
+      "children": [],
+      "properties": {
+        "CornerRadius": {
+          "type": "udim",
+          "value": {
+            "scale": 0.0,
+            "offset": 8
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-a8f125809d0c4aeca90dd6f6eb00d55b": {
+      "id": "node-a8f125809d0c4aeca90dd6f6eb00d55b",
+      "class": "ScreenGui",
+      "name": "CreativityHUD",
+      "children": [
+        "node-377f11124d204d35aa0d2278f8adb6ca",
+        "node-b5659c52fa1b4c3eb1039f4f0c6365e1"
+      ],
+      "properties": {
+        "ResetOnSpawn": {
+          "type": "bool",
+          "value": false
+        },
+        "ZIndexBehavior": {
+          "type": "enum",
+          "value": {
+            "enum": "ZIndexBehavior",
+            "item": "Sibling"
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-b5659c52fa1b4c3eb1039f4f0c6365e1": {
+      "id": "node-b5659c52fa1b4c3eb1039f4f0c6365e1",
+      "class": "TextButton",
+      "name": "AbilityButton",
+      "parent": "node-a8f125809d0c4aeca90dd6f6eb00d55b",
+      "children": [
+        "node-b9d656aa66604242a512bc56613cd41f",
+        "node-5b4b92d7e0774fb7909e47b561384198"
+      ],
+      "properties": {
+        "AnchorPoint": {
+          "type": "vector2",
+          "value": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "AutoButtonColor": {
+          "type": "bool",
+          "value": true
+        },
+        "BackgroundColor3": {
+          "type": "color3",
+          "value": {
+            "r": 0.15686275,
+            "g": 0.17254902,
+            "b": 0.23529412
+          }
+        },
+        "Font": {
+          "type": "enum",
+          "value": {
+            "enum": "Font",
+            "item": "GothamBlack"
+          }
+        },
+        "Position": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 1.0,
+              "offset": -24
+            },
+            "y": {
+              "scale": 1.0,
+              "offset": -24
+            }
+          }
+        },
+        "Size": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.0,
+              "offset": 96
+            },
+            "y": {
+              "scale": 0.0,
+              "offset": 96
+            }
+          }
+        },
+        "Text": {
+          "type": "string",
+          "value": "Q"
+        },
+        "TextColor3": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 0.8392157,
+            "b": 0.3529412
+          }
+        },
+        "TextSize": {
+          "type": "number",
+          "value": 22.0
+        },
+        "TextYAlignment": {
+          "type": "enum",
+          "value": {
+            "enum": "TextYAlignment",
+            "item": "Bottom"
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-b9d656aa66604242a512bc56613cd41f": {
+      "id": "node-b9d656aa66604242a512bc56613cd41f",
+      "class": "UICorner",
+      "name": "Corner",
+      "parent": "node-b5659c52fa1b4c3eb1039f4f0c6365e1",
+      "children": [],
+      "properties": {
+        "CornerRadius": {
+          "type": "udim",
+          "value": {
+            "scale": 0.5,
+            "offset": 0
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-c035a1d62d884cb8b35c407f0f8302ce": {
+      "id": "node-c035a1d62d884cb8b35c407f0f8302ce",
+      "class": "UIStroke",
+      "name": "Stroke",
+      "parent": "node-377f11124d204d35aa0d2278f8adb6ca",
+      "children": [],
+      "properties": {
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0
+          }
+        },
+        "Thickness": {
+          "type": "number",
+          "value": 1.5
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.6
+        }
+      },
+      "meta": {}
+    },
+    "node-ed255ff98dc6435b8c5f4089f980ee24": {
+      "id": "node-ed255ff98dc6435b8c5f4089f980ee24",
+      "class": "Frame",
+      "name": "Fill",
+      "parent": "node-377f11124d204d35aa0d2278f8adb6ca",
+      "children": [
+        "node-8b9e34bc03ed4d6dbd24235d96f35d9f"
+      ],
+      "properties": {
+        "BackgroundColor3": {
+          "type": "color3",
+          "value": {
+            "r": 0.8627451,
+            "g": 0.21960784,
+            "b": 0.28235295
+          }
+        },
+        "BorderSizePixel": {
+          "type": "number",
+          "value": 0.0
+        },
+        "Size": {
+          "type": "udim2",
+          "value": {
+            "x": {
+              "scale": 0.8,
+              "offset": 0
+            },
+            "y": {
+              "scale": 1.0,
+              "offset": 0
+            }
+          }
+        }
+      },
+      "meta": {}
+    }
+  }
+}

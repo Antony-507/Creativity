@@ -1,0 +1,29 @@
+[package]
+name = "creativity-installer"
+description = "Instalador y desinstalador de Creativity para Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "Instalar-Creativity"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+flate2 = "1"
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.15"
+
+[build-dependencies]
+flate2 = "1"
+
+[dev-dependencies]
+uuid.workspace = true

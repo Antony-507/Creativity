@@ -1,0 +1,21 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-fixture5",
+  "document_id": "doc-animacion",
+  "name": "Saludo",
+  "kind": "animation",
+  "revision": 0,
+  "roots": [
+    "n-clip"
+  ],
+  "nodes": {
+    "n-clip": {
+      "id": "n-clip",
+      "class": "Clip",
+      "name": "Saludo",
+      "children": [],
+      "properties": {},
+      "meta": {}
+    }
+  }
+}

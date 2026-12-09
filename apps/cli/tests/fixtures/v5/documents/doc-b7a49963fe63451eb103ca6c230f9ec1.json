@@ -1,0 +1,1619 @@
+{
+  "schema_version": 5,
+  "project_id": "prj-e897140b853b4016a9451f0e5ce20e5c",
+  "document_id": "doc-b7a49963fe63451eb103ca6c230f9ec1",
+  "name": "Personajes",
+  "kind": "scene",
+  "revision": 1,
+  "roots": [
+    "node-9262fc85a2f54c99b0316500f612f801"
+  ],
+  "nodes": {
+    "node-045d56ab48064dafa1586138ed03c075": {
+      "id": "node-045d56ab48064dafa1586138ed03c075",
+      "class": "Motor6D",
+      "name": "LeftElbow",
+      "parent": "node-90fb357c966c4e3bb2df763e8bd016ac",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.334,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.259,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-90fb357c966c4e3bb2df763e8bd016ac"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-08036cab42ab45d4b2c10624602b16f7"
+        }
+      },
+      "meta": {}
+    },
+    "node-08036cab42ab45d4b2c10624602b16f7": {
+      "id": "node-08036cab42ab45d4b2c10624602b16f7",
+      "class": "Part",
+      "name": "LeftLowerArm",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-89952cfe693d4364b47a7309c71ee48b"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -1.5,
+            "y": -0.224,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.052,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-0e0ec29f4b484d44a10efa7d68423119": {
+      "id": "node-0e0ec29f4b484d44a10efa7d68423119",
+      "class": "Motor6D",
+      "name": "RightWrist",
+      "parent": "node-a0af7d0e6f084965a3f57290023136d6",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.501,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.125,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-a0af7d0e6f084965a3f57290023136d6"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-ca88a5282dce4d2390fc9adac8445e25"
+        }
+      },
+      "meta": {}
+    },
+    "node-0f8696fb2dd24c13a9a26a05f249feca": {
+      "id": "node-0f8696fb2dd24c13a9a26a05f249feca",
+      "class": "Part",
+      "name": "LeftLowerLeg",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-a646964ee236447898067fb5dff8ca0d"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -0.5,
+            "y": -2.201,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.193,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-1dfd4e4eb5bd4b1da4a208d4d5ddf28d": {
+      "id": "node-1dfd4e4eb5bd4b1da4a208d4d5ddf28d",
+      "class": "Part",
+      "name": "LeftHand",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -1.5,
+            "y": -0.85,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 0.3,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-26793a28736342e787a1fc3a23e1308e": {
+      "id": "node-26793a28736342e787a1fc3a23e1308e",
+      "class": "Motor6D",
+      "name": "LeftShoulder",
+      "parent": "node-9292069e267c4d1ca82213526c82cc81",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": -1.0,
+            "y": 0.563,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.5,
+            "y": 0.394,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-9292069e267c4d1ca82213526c82cc81"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-90fb357c966c4e3bb2df763e8bd016ac"
+        }
+      },
+      "meta": {}
+    },
+    "node-392fd12672024f218127fcba7ced1d15": {
+      "id": "node-392fd12672024f218127fcba7ced1d15",
+      "class": "Motor6D",
+      "name": "RightElbow",
+      "parent": "node-7c25882976374d528038a6974ea41b18",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.334,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.259,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-7c25882976374d528038a6974ea41b18"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-a0af7d0e6f084965a3f57290023136d6"
+        }
+      },
+      "meta": {}
+    },
+    "node-4d03405fa23a4ac3aaf17e7562b01dd6": {
+      "id": "node-4d03405fa23a4ac3aaf17e7562b01dd6",
+      "class": "Motor6D",
+      "name": "Neck",
+      "parent": "node-9292069e267c4d1ca82213526c82cc81",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.6,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-9292069e267c4d1ca82213526c82cc81"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-920e8a8d1ffa4991acf34f535c6de42b"
+        }
+      },
+      "meta": {}
+    },
+    "node-4d104a9cad48462caac98af2ac33e606": {
+      "id": "node-4d104a9cad48462caac98af2ac33e606",
+      "class": "Motor6D",
+      "name": "LeftHip",
+      "parent": "node-786fde1e95d3414197322f4e53ac74cd",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": -0.5,
+            "y": -0.2,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.421,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-786fde1e95d3414197322f4e53ac74cd"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-6d9d954545b349b5934a30b4cd98134f"
+        }
+      },
+      "meta": {}
+    },
+    "node-644f937bcc7045c59b52cbf2f8df2f91": {
+      "id": "node-644f937bcc7045c59b52cbf2f8df2f91",
+      "class": "Motor6D",
+      "name": "RightHip",
+      "parent": "node-786fde1e95d3414197322f4e53ac74cd",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.5,
+            "y": -0.2,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.421,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-786fde1e95d3414197322f4e53ac74cd"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-fc302795e62941f6968984a688315692"
+        }
+      },
+      "meta": {}
+    },
+    "node-6d7c7a07d751429ea363a8f343449c4a": {
+      "id": "node-6d7c7a07d751429ea363a8f343449c4a",
+      "class": "Part",
+      "name": "RightFoot",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.5,
+            "y": -2.85,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 0.3,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-6d9d954545b349b5934a30b4cd98134f": {
+      "id": "node-6d9d954545b349b5934a30b4cd98134f",
+      "class": "Part",
+      "name": "LeftUpperLeg",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-77bd4aae82c6491c814446faba1057c8"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -0.5,
+            "y": -1.421,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.216,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-6f6155702a05478ca6a09f6f4c7224fb": {
+      "id": "node-6f6155702a05478ca6a09f6f4c7224fb",
+      "class": "Part",
+      "name": "RightLowerLeg",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-c79cbcde5e6741e2bb15560d2de96e45"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.5,
+            "y": -2.201,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.193,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-77bd4aae82c6491c814446faba1057c8": {
+      "id": "node-77bd4aae82c6491c814446faba1057c8",
+      "class": "Motor6D",
+      "name": "LeftKnee",
+      "parent": "node-6d9d954545b349b5934a30b4cd98134f",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.401,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.379,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-6d9d954545b349b5934a30b4cd98134f"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-0f8696fb2dd24c13a9a26a05f249feca"
+        }
+      },
+      "meta": {}
+    },
+    "node-786fde1e95d3414197322f4e53ac74cd": {
+      "id": "node-786fde1e95d3414197322f4e53ac74cd",
+      "class": "Part",
+      "name": "LowerTorso",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-9428d184de844c27b9987004c41a0192",
+        "node-644f937bcc7045c59b52cbf2f8df2f91",
+        "node-4d104a9cad48462caac98af2ac33e606"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.8,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.050980393,
+            "g": 0.4117647,
+            "b": 0.6745098
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 2.0,
+            "y": 0.4,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-7c25882976374d528038a6974ea41b18": {
+      "id": "node-7c25882976374d528038a6974ea41b18",
+      "class": "Part",
+      "name": "RightUpperArm",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-392fd12672024f218127fcba7ced1d15"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 1.5,
+            "y": 0.369,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.168,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-8197478fe7774149a2b0a98234ad6038": {
+      "id": "node-8197478fe7774149a2b0a98234ad6038",
+      "class": "Part",
+      "name": "LeftFoot",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -0.5,
+            "y": -2.85,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 0.3,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-89952cfe693d4364b47a7309c71ee48b": {
+      "id": "node-89952cfe693d4364b47a7309c71ee48b",
+      "class": "Motor6D",
+      "name": "LeftWrist",
+      "parent": "node-08036cab42ab45d4b2c10624602b16f7",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.501,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.125,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-08036cab42ab45d4b2c10624602b16f7"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-1dfd4e4eb5bd4b1da4a208d4d5ddf28d"
+        }
+      },
+      "meta": {}
+    },
+    "node-8b8753eb57624d93b5f20e60caa8334a": {
+      "id": "node-8b8753eb57624d93b5f20e60caa8334a",
+      "class": "Part",
+      "name": "HumanoidRootPart",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-d3bb959569634431a77066bed9ba7db5"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": true
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 2.0,
+            "y": 2.0,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 1.0
+        }
+      },
+      "meta": {}
+    },
+    "node-90f8b8ac936c40c48a020dce4fff3893": {
+      "id": "node-90f8b8ac936c40c48a020dce4fff3893",
+      "class": "Motor6D",
+      "name": "RightKnee",
+      "parent": "node-fc302795e62941f6968984a688315692",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.401,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.379,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-fc302795e62941f6968984a688315692"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-6f6155702a05478ca6a09f6f4c7224fb"
+        }
+      },
+      "meta": {}
+    },
+    "node-90fb357c966c4e3bb2df763e8bd016ac": {
+      "id": "node-90fb357c966c4e3bb2df763e8bd016ac",
+      "class": "Part",
+      "name": "LeftUpperArm",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-045d56ab48064dafa1586138ed03c075"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": -1.5,
+            "y": 0.369,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.168,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-920e8a8d1ffa4991acf34f535c6de42b": {
+      "id": "node-920e8a8d1ffa4991acf34f535c6de42b",
+      "class": "Part",
+      "name": "Head",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 1.6,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.2,
+            "y": 1.2,
+            "z": 1.2
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-9262fc85a2f54c99b0316500f612f801": {
+      "id": "node-9262fc85a2f54c99b0316500f612f801",
+      "class": "Model",
+      "name": "R15",
+      "children": [
+        "node-8b8753eb57624d93b5f20e60caa8334a",
+        "node-786fde1e95d3414197322f4e53ac74cd",
+        "node-9292069e267c4d1ca82213526c82cc81",
+        "node-920e8a8d1ffa4991acf34f535c6de42b",
+        "node-7c25882976374d528038a6974ea41b18",
+        "node-a0af7d0e6f084965a3f57290023136d6",
+        "node-ca88a5282dce4d2390fc9adac8445e25",
+        "node-fc302795e62941f6968984a688315692",
+        "node-6f6155702a05478ca6a09f6f4c7224fb",
+        "node-6d7c7a07d751429ea363a8f343449c4a",
+        "node-90fb357c966c4e3bb2df763e8bd016ac",
+        "node-08036cab42ab45d4b2c10624602b16f7",
+        "node-1dfd4e4eb5bd4b1da4a208d4d5ddf28d",
+        "node-6d9d954545b349b5934a30b4cd98134f",
+        "node-0f8696fb2dd24c13a9a26a05f249feca",
+        "node-8197478fe7774149a2b0a98234ad6038"
+      ],
+      "properties": {
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 3.0,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        }
+      },
+      "meta": {}
+    },
+    "node-9292069e267c4d1ca82213526c82cc81": {
+      "id": "node-9292069e267c4d1ca82213526c82cc81",
+      "class": "Part",
+      "name": "UpperTorso",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-4d03405fa23a4ac3aaf17e7562b01dd6",
+        "node-f73d7733a7ab4ed8bbf94612d8f2e60d",
+        "node-26793a28736342e787a1fc3a23e1308e"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.2,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.050980393,
+            "g": 0.4117647,
+            "b": 0.6745098
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 2.0,
+            "y": 1.6,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-9428d184de844c27b9987004c41a0192": {
+      "id": "node-9428d184de844c27b9987004c41a0192",
+      "class": "Motor6D",
+      "name": "Waist",
+      "parent": "node-786fde1e95d3414197322f4e53ac74cd",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.2,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.8,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-786fde1e95d3414197322f4e53ac74cd"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-9292069e267c4d1ca82213526c82cc81"
+        }
+      },
+      "meta": {}
+    },
+    "node-a0af7d0e6f084965a3f57290023136d6": {
+      "id": "node-a0af7d0e6f084965a3f57290023136d6",
+      "class": "Part",
+      "name": "RightLowerArm",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-0e0ec29f4b484d44a10efa7d68423119"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 1.5,
+            "y": -0.224,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.052,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-a646964ee236447898067fb5dff8ca0d": {
+      "id": "node-a646964ee236447898067fb5dff8ca0d",
+      "class": "Motor6D",
+      "name": "LeftAnkle",
+      "parent": "node-0f8696fb2dd24c13a9a26a05f249feca",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.547,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.102,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-0f8696fb2dd24c13a9a26a05f249feca"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-8197478fe7774149a2b0a98234ad6038"
+        }
+      },
+      "meta": {}
+    },
+    "node-c79cbcde5e6741e2bb15560d2de96e45": {
+      "id": "node-c79cbcde5e6741e2bb15560d2de96e45",
+      "class": "Motor6D",
+      "name": "RightAnkle",
+      "parent": "node-6f6155702a05478ca6a09f6f4c7224fb",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.547,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": 0.102,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-6f6155702a05478ca6a09f6f4c7224fb"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-6d7c7a07d751429ea363a8f343449c4a"
+        }
+      },
+      "meta": {}
+    },
+    "node-ca88a5282dce4d2390fc9adac8445e25": {
+      "id": "node-ca88a5282dce4d2390fc9adac8445e25",
+      "class": "Part",
+      "name": "RightHand",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 1.5,
+            "y": -0.85,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.9607843,
+            "g": 0.8039216,
+            "b": 0.1882353
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 0.3,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    },
+    "node-d3bb959569634431a77066bed9ba7db5": {
+      "id": "node-d3bb959569634431a77066bed9ba7db5",
+      "class": "Motor6D",
+      "name": "Root",
+      "parent": "node-8b8753eb57624d93b5f20e60caa8334a",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -1.0,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": 0.0,
+            "y": -0.2,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-8b8753eb57624d93b5f20e60caa8334a"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-786fde1e95d3414197322f4e53ac74cd"
+        }
+      },
+      "meta": {}
+    },
+    "node-f73d7733a7ab4ed8bbf94612d8f2e60d": {
+      "id": "node-f73d7733a7ab4ed8bbf94612d8f2e60d",
+      "class": "Motor6D",
+      "name": "RightShoulder",
+      "parent": "node-9292069e267c4d1ca82213526c82cc81",
+      "children": [],
+      "properties": {
+        "C0": {
+          "type": "cframe",
+          "value": {
+            "x": 1.0,
+            "y": 0.563,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "C1": {
+          "type": "cframe",
+          "value": {
+            "x": -0.5,
+            "y": 0.394,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "Part0": {
+          "type": "ref",
+          "value": "node-9292069e267c4d1ca82213526c82cc81"
+        },
+        "Part1": {
+          "type": "ref",
+          "value": "node-7c25882976374d528038a6974ea41b18"
+        }
+      },
+      "meta": {}
+    },
+    "node-fc302795e62941f6968984a688315692": {
+      "id": "node-fc302795e62941f6968984a688315692",
+      "class": "Part",
+      "name": "RightUpperLeg",
+      "parent": "node-9262fc85a2f54c99b0316500f612f801",
+      "children": [
+        "node-90f8b8ac936c40c48a020dce4fff3893"
+      ],
+      "properties": {
+        "Anchored": {
+          "type": "bool",
+          "value": false
+        },
+        "CFrame": {
+          "type": "cframe",
+          "value": {
+            "x": 0.5,
+            "y": -1.421,
+            "z": 0.0,
+            "qx": 0.0,
+            "qy": 0.0,
+            "qz": 0.0,
+            "qw": 1.0
+          }
+        },
+        "CanCollide": {
+          "type": "bool",
+          "value": false
+        },
+        "Color": {
+          "type": "color3",
+          "value": {
+            "r": 0.29411766,
+            "g": 0.5921569,
+            "b": 0.29411766
+          }
+        },
+        "Material": {
+          "type": "enum",
+          "value": {
+            "enum": "Material",
+            "item": "SmoothPlastic"
+          }
+        },
+        "Size": {
+          "type": "vector3",
+          "value": {
+            "x": 1.0,
+            "y": 1.216,
+            "z": 1.0
+          }
+        },
+        "Transparency": {
+          "type": "number",
+          "value": 0.0
+        }
+      },
+      "meta": {}
+    }
+  }
+}

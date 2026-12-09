@@ -1,0 +1,13 @@
+{
+  "created_with": "creativity 0.0.1",
+  "documents": [
+    {
+      "document_id": "doc-hud-v1",
+      "name": "HUD principal",
+      "path": "documents/doc-hud-v1.json"
+    }
+  ],
+  "name": "Proyecto antiguo",
+  "project_id": "prj-fixture1",
+  "schema_version": 1
+}
