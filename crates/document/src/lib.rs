@@ -7,12 +7,14 @@
 mod design;
 mod persist;
 mod project;
+mod proto;
 
 pub use design::{
     Component, Design, Exposed, GraphicRef, Origin, Override, Scenario, Token, Variant, BASE_MODE,
 };
 pub use persist::{load_document, save_document, write_atomic, CURRENT_SCHEMA};
 pub use project::{AssetLink, DocRef, Manifest, Project};
+pub use proto::{Action, Easing, Edge, Interaction, Motion, Transition, Trigger};
 
 use creativity_core::{DocumentId, Error, NodeId, ProjectId, Result, Revision, Value};
 use serde::{Deserialize, Serialize};

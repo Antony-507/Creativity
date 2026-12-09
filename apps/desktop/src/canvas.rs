@@ -56,6 +56,9 @@ pub struct SpacingDrag {
 const SPACING: Color32 = Color32::from_rgb(240, 80, 160);
 
 /// Smart guides in red, with their distances.
+/// Marks objects with prototype interactions.
+pub const PROTOTYPE: Color32 = Color32::from_rgb(64, 132, 255);
+
 pub const GUIDE: Color32 = Color32::from_rgb(242, 72, 34);
 
 pub fn draw_guides(p: &egui::Painter, origin: Pos2, scale: f32, guides: &[Guide]) {
@@ -86,7 +89,7 @@ fn num(n: &creativity_document::Node, p: &str, d: f64) -> f32 {
 }
 
 /// Sky, horizon and baseplate, as an empty place looks in Studio.
-fn backdrop(p: &egui::Painter, r: Rect) {
+pub(crate) fn backdrop(p: &egui::Painter, r: Rect) {
     let mut m = egui::Mesh::default();
     let mid = r.top() + r.height() * 0.58;
     let mut quad = |y0: f32, y1: f32, c0: Color32, c1: Color32| {
@@ -449,6 +452,21 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     });
     legend(&painter, area, map);
 
+    // Objects that do something in the presentation: a small blue tab with an arrow.
+    let mut marked: Vec<&NodeId> = doc.design.interactions.iter().map(|i| &i.node).collect();
+    marked.dedup();
+    for id in marked {
+        if let Some(p) = placed.get(id) {
+            let r = to_screen(&p.rect);
+            let c = Pos2::new(r.right() - 7.0, r.top() + 7.0);
+            clip.circle_filled(c, 6.0, PROTOTYPE);
+            let s = Stroke::new(1.5, Color32::WHITE);
+            clip.line_segment([c - Vec2::new(3.0, 0.0), c + Vec2::new(3.0, 0.0)], s);
+            clip.line_segment([c + Vec2::new(0.5, -2.5), c + Vec2::new(3.0, 0.0)], s);
+            clip.line_segment([c + Vec2::new(0.5, 2.5), c + Vec2::new(3.0, 0.0)], s);
+        }
+    }
+
     // Selection, size label and handles. Several objects show one box and no handles.
     let sel = app.selection();
     let multi = sel.len() > 1;
@@ -756,6 +774,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(20.0);
             ui.label(egui::RichText::new(name).font(theme::bold(12.5)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Presentar").on_hover_text("Prueba el prototipo: clics, teclas y transiciones (Ctrl+Alt+Intro; Esc para volver)").clicked() {
+                    app.start_presentation();
+                }
                 if theme::icon_button(ui, "fit", "Encajar (F)", true).clicked() {
                     app.fit();
                 }

@@ -97,6 +97,12 @@ pub struct Design {
     pub mode: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scenarios: Vec<Scenario>,
+    /// Prototype: what objects do when clicked, hovered, on a key or in time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interactions: Vec<crate::Interaction>,
+    /// The screen the prototype starts on; `None` is the first one shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<NodeId>,
 }
 
 impl Design {

@@ -79,6 +79,7 @@ fn inspector(app: &mut App, ui: &mut egui::Ui) {
         ui.colored_label(theme::WARN, format!("Editando el estado «{s}»"));
     }
     crate::design::component_section(app, ui, &sel);
+    crate::prototype::section(app, ui, &sel);
 
     if node.class.starts_with("Image") {
         ui.separator();

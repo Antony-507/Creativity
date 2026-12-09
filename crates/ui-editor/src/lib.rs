@@ -10,5 +10,6 @@ pub mod layout;
 pub mod luau;
 pub mod merge;
 pub mod ops;
+pub mod prototype;
 pub mod rehearsal;
 pub mod templates;

@@ -1276,3 +1276,53 @@ fn the_selection_exports_to_png_svg_and_pdf() {
     assert!(h.state().toasts.last().is_some_and(|t| !t.error), "the last export went well");
     std::fs::remove_dir_all(&base).ok();
 }
+
+/// An interaction made in the inspector plays in the presentation and
+/// exports as a LocalScript.
+#[test]
+fn a_button_opens_a_shop_in_the_presentation_and_exports_to_luau() {
+    use creativity_commands::Command;
+    use creativity_core::UDim;
+    use creativity_document::{Action, Node};
+    let (mut h, d) = window();
+    let gui = h.state().open.as_ref().unwrap().s.doc.roots[0].clone();
+    let shop = Node::new("Frame", "Tienda").prop("Visible", Value::Bool(false)).prop("Size", Value::UDim2(UDim2 { x: UDim { scale: 0.5, offset: 0 }, y: UDim { scale: 0.5, offset: 0 } }));
+    let shop_id = shop.id.clone();
+    h.state_mut().exec(Command::CreateNode { node: shop, parent: Some(gui), index: None });
+    let btn = node(&h, "AbilityButton").id;
+    h.state_mut().set_selection(vec![btn.clone()]);
+    h.run_steps(2);
+    h.get_by_label("Añadir interacción").click();
+    h.run_steps(2);
+    let list = doc(&h).design.interactions.clone();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].action, Action::Navigate { to: shop_id.clone() }, "the hidden screen is the first guess");
+    // Open it on top instead.
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Qué").click();
+    h.run_steps(2);
+    h.get_by_label("Abrir encima").click();
+    h.run_steps(2);
+    assert_eq!(doc(&h).design.interactions[0].action, Action::OpenOverlay { to: shop_id.clone() });
+
+    h.get_by_label("Presentar").click();
+    h.run_steps(2);
+    assert!(h.state().player.is_some(), "presenting");
+    let at = on_screen(&h, 1848.0, 1008.0);
+    h.event(Event::PointerMoved(at));
+    h.run_steps(1);
+    button(&mut h, at, true);
+    button(&mut h, at, false);
+    h.run_steps(40);
+    let p = h.state().player.clone().unwrap();
+    assert_eq!(p.overlays(), vec![shop_id.clone()], "the click on the ability button opened the shop");
+    assert!(!p.animating(), "and the fade finished");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().player.is_none(), "Escape goes back to editing");
+
+    let file = d.0.with_extension("lua");
+    h.state_mut().export_prototype_to(&file);
+    let src = std::fs::read_to_string(&file).unwrap();
+    assert!(src.contains("TweenService") && src.contains("\"Tienda\"") && src.contains("actions.OpenOverlay"));
+    std::fs::remove_file(file).ok();
+}

@@ -11,6 +11,7 @@ mod anim_tests;
 mod apanel;
 mod app;
 mod arrange;
+mod prototype;
 mod atime;
 mod assist;
 mod automate;

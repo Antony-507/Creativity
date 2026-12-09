@@ -182,3 +182,17 @@ Plan: `docs/Plan_Objetivo_Figma_Framer_Blender.md`. El imán y la deducción de 
 
 Pendiente del bloque: reglas fijas en los bordes del lienzo, panel de comentarios. Abrir los PDF exportados en un lector externo queda para la revisión manual.
 
+## Bloque 2 del objetivo: prototipos como Framer (9-12-2026)
+
+Modelo propio escrito para Creativity a partir de cómo FigCraft organiza disparadores, acciones y transiciones (sin copiar código).
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-22 (F07) | Corregido · P1 | Un diseño no se podía probar como en el juego: no había interacciones entre pantallas. | `crates/document/src/proto.rs` y `Design.interactions`: disparadores (clic, entrar y salir el puntero, tiempo en pantalla, tecla), acciones (ir a una pantalla, volver, abrir y cerrar encima, mostrar u ocultar) y transiciones (al instante, fundido, deslizar, empujar, animación inteligente) con las curvas de TweenService. Una pantalla es un hijo directo de una ScreenGui; solo se turnan las que intervienen en una navegación, y lo demás (barra de vida, botones fijos) se queda como está. Con algo abierto encima, solo eso responde. `crates/ui-editor/src/prototype.rs` lo reproduce. | `a_click_pushes_the_next_screen_in_and_escape_brings_the_menu_back`, `an_overlay_fades_in_blocks_the_screen_below_and_closes`, `smart_animate_moves_the_same_object_and_a_delay_goes_on_by_itself`, `broken_references_are_reported_and_keys_map_to_roblox` |
+| D-23 (F07, F22) | Corregido · P1 | Lo prototipado no llegaba a Roblox. | Archivo → «Exportar prototipo a Luau…»: un LocalScript para la ScreenGui que hace lo mismo con TweenService (también la animación inteligente, emparejando objetos por nombre) y avisa de rutas ambiguas o destinos borrados. | `the_luau_script_plays_the_same_prototype_in_a_simulated_roblox`: el script generado se ejecuta en Luau sobre un Roblox simulado (instancias, señales, tweens, reloj de `task.delay`) y navega, vuelve con Escape, abre y cierra encima, ignora la pantalla de abajo y anima por nombre. |
+| D-24 (F07) | Corregido · P1 | No había dónde editar ni probar las interacciones. | Inspector → sección «Prototipo» (cuándo, qué, destino, cómo, duración, curva, pantalla de inicio, problemas); botón «Presentar» y Ctrl+Alt+Intro para jugar el diseño a tamaño real, con «Atrás», «Desde el principio» y Esc. Marca azul sobre los objetos que tienen interacciones. Las listas desplegables llevan su etiqueta para lectores de pantalla. | `a_button_opens_a_shop_in_the_presentation_and_exports_to_luau` |
+
+Fallos encontrados por las pruebas y corregidos: el botón «Presentar» llevaba un símbolo que la fuente de la app no tiene; un HUD sin pantallas visibles que se turnan empezaba en la pantalla oculta de la tienda.
+
+Pendiente del bloque: conectores dibujados sobre el lienzo, estados al pasar el ratón que se deshacen solos, y probar el LocalScript en Studio.
+

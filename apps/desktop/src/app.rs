@@ -116,6 +116,8 @@ pub struct App {
     pub marquee: Option<egui::Pos2>,
     /// The interface on every device side by side.
     pub all_devices: bool,
+    /// The prototype being presented, instead of the canvas.
+    pub player: Option<creativity_ui_editor::prototype::Player>,
     /// A gap or padding being dragged on the canvas.
     pub spacing_drag: Option<crate::canvas::SpacingDrag>,
     pub show_fidelity: bool,
@@ -213,6 +215,7 @@ impl App {
             guides: Vec::new(),
             marquee: None,
             all_devices: false,
+            player: None,
             spacing_drag: None,
             also_of: None,
             preset: 0,
@@ -1276,6 +1279,8 @@ impl App {
             } else if self.active.is_some() {
                 crate::gpanel::toolbar(self, ui);
                 crate::gcanvas::canvas(self, ui);
+            } else if self.player.is_some() {
+                crate::prototype::present(self, ui)
             } else {
                 crate::canvas::canvas(self, ui)
             }
@@ -1293,6 +1298,14 @@ impl App {
 impl App {
     fn shortcuts(&mut self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
+        // The presentation takes every key for the prototype.
+        if self.player.is_some() {
+            return;
+        }
+        if !typing && self.open.is_some() && self.active.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL | egui::Modifiers::ALT, egui::Key::Enter)) {
+            self.start_presentation();
+            return;
+        }
         let (undo, redo, save, del, dup) = ctx.input(|i| {
             let cmd = i.modifiers.command;
             (
@@ -1422,6 +1435,10 @@ impl App {
                 if ui.add_enabled(self.open.is_some(), egui::Button::new("Importar cambios de un proyecto Rojo…")).on_hover_text("Trae lo que cambió en los .rbxmx de StarterGui como un solo paso que se puede deshacer; no borra nada").clicked() {
                     ui.close();
                     self.rojo_import_dialog();
+                }
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Exportar prototipo a Luau…")).on_hover_text("Un LocalScript que hace en Roblox lo mismo que la presentación, con TweenService").clicked() {
+                    ui.close();
+                    self.export_prototype_dialog();
                 }
                 if ui.add_enabled(self.open.is_some(), egui::Button::new("Exportar selección (PNG, SVG o PDF)…")).on_hover_text("Lo seleccionado en el lienzo, solo y sobre fondo transparente").clicked() {
                     ui.close();
