@@ -44,6 +44,51 @@ Respuesta a `Creativity_Auditoria_y_Cierre_para_Claude.md` (preparado por Codex 
 | Rendimiento (§7) | Una compilación de distribución y un equipo de referencia con 8 GB e iGPU. | Medir con `scripts/` y anotar RAM, GPU y controlador. |
 | F05 (otro monitor), F28 (DPI 150/200 %) | Hardware con dos pantallas y escalado. | Revisión manual. |
 
-## Filas P1, P2 y catálogos M, H y C
+## Catálogos M, H y C (§6)
 
-El inventario de funciones por fase sigue en `Creativity_Plan_Completo.md` (leyenda ✅🟡⬜🔒). Las pruebas de los catálogos ya existen por identificador: `crates/texturing/tests/m02_m09.rs`, `crates/particles`, `crates/proposals/tests/c04_marker_fx.rs` y otras. En esta entrega no se han reclasificado una a una: queda como siguiente tramo de la auditoría, empezando por F14, F18 y F27.
+Cada fila tiene una prueba propia con su identificador en el nombre. Archivos: `crates/texturing/tests/texturing.rs` y `m02_m09.rs`, `crates/particles/tests/phases.rs` y `h12_limits.rs`, `crates/proposals/tests/proposals.rs` y `c04_marker_fx.rs`. El estado distingue si el usuario la alcanza desde la ventana (panel **Efectos**, `apps/desktop/src/fxpanel.rs`), desde la línea de órdenes (`creativity texturas|particulas|propuestas`) o solo desde código.
+
+| ID | Prueba | Entrada en la ventana | Estado |
+|---|---|---|---|
+| M01 Pila PBR | `m01_stack_order_opacity_isolation` | Sí: Efectos → Texturas (capas) | Verificado |
+| M02 Pintura multicanal | `m02_stroke_changes_several_channels_and_undo_redo` | Sí: trazo con presión y canales | Verificado |
+| M03 Máscaras | `m03_masks` | Parcial: solo ruido y mapa pintado; pendiente, curvatura, oclusión y material solo desde código | Parcial |
+| M04 Mezcla por altura | `m04_height_blend_and_relief_normals` | No | Solo biblioteca |
+| M05 Proyección y costuras | `m05_projection_and_margin` | No; `texturas hornear` en la línea de órdenes | Parcial (CLI) |
+| M06 Conjuntos por pieza | `m06_piece_sets` | No | Solo biblioteca |
+| M07 Horneado desde detalle | `m07_detail_bake_reports_misses`, `m07_occlusion_and_curvature` | No; `texturas hornear` | Parcial (CLI) |
+| M08 Inspector de canales | `m08_inspector` | No | Solo biblioteca |
+| M09 Presets de exportación | `m09_studio_and_orm_presets` | Sí: Studio, ORM y Unreal | Verificado |
+| M10 Biblioteca de materiales | `m10_library`, `library_png_thumbnail_keeps_alpha_and_reads_legacy_ppm` | Sí | Verificado |
+| H01 Emisores | `h01_determinism_and_density` | Parcial: solo emisor puntual; superficie y máscara desde código | Parcial |
+| H02 Atributos por partícula | `h02_stable_ids_and_inspection` | No (no hay inspector de una partícula) | Solo biblioteca |
+| H03 Fuerzas y campos | `h03_forces_and_field` | Sí: gravedad, arrastre y viento; vórtices desde código | Parcial |
+| H04 Colisión y eventos | `h04_bounce_events_secondary` | Parcial: suelo plano | Parcial |
+| H05 Grafo procedural | `h05_graph_types_and_invalid_node` | No | Solo biblioteca |
+| H06 Distribución | `h06_poisson_and_cost` | No | Solo biblioteca |
+| H07 Cuerdas, telas y granos | `h07_pbd_rope_cloth_grains` | No | Solo biblioteca |
+| H08 Humo y fuego | `h08_smoke_fire_capture_atlas` | Sí: humo capturado a flipbook | Verificado |
+| H09 Fragmentación | `h09_voronoi_fracture` | No | Solo biblioteca |
+| H10 Variantes por lotes | `h10_variant_sweep` | Sí | Verificado |
+| H11 Caché temporal | `h11_cache_invalidation` | No | Solo biblioteca |
+| H12 Flipbooks | `h12_flipbook_particles_atlas_png_playback`, `h12_layouts_limits_and_edge_warnings` | Sí | Verificado |
+| C01 Máscara que emite | `c01_mask_feeds_emitter_and_budgeted_points` | No | Solo biblioteca |
+| C02 Contactos a desgaste | `c02_hinge_contacts_become_editable_wear_layer` | No | Solo biblioteca |
+| C03 Efecto entre rigs | `c03_intent_transfers_with_score_and_acceptance` | No | Solo biblioteca |
+| C04 Efectos en marcas | `c04_marker_fx.rs` (7 pruebas, incluido el controlador Luau) | Sí: Efectos → Propuestas | Verificado (falta Studio) |
+| C05 Original frente a jugable | `c05_compare_same_clock_and_studio_slot` | No | Solo biblioteca |
+| C06 Procedencia | `c06_provenance_lists_exact_regeneration` | No | Solo biblioteca |
+| C07 Reducir coste | `c07_picks_cheapest_variant_keeping_trait` | Sí; también `propuestas reducir` y MCP | Verificado |
+| C08 Recetas por complementos y MCP | `c08_registry_and_mcp_seed_trials` | Sí; también `propuestas semillas` y MCP | Verificado |
+
+**Conclusión:** no falta ninguna implementación de los catálogos, pero 16 de las 30 filas no tienen control en la ventana (dos de ellas, M05 y M07, sí en la línea de órdenes). Otras 4 lo tienen solo en parte (M03, H01, H03 y H04). Según la regla de cierre de la auditoría («accesible por la entrada prometida»), quedan abiertas. Es el siguiente bloque de trabajo P1: dar entrada en el panel Efectos a M04–M08, H02, H05–H07, H09, H11, C01–C03, C05 y C06, y completar M03, H01, H03 y H04.
+
+## Segundo tramo: defectos corregidos el 8-12-2026
+
+| ID | Estado | Problema reproducido | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-04 (F02) | Corregido · P0 | Con el documento sin permiso de escritura, el autoguardado reintentaba **en cada fotograma**: 30 avisos iguales en 30 fotogramas, en inglés («io error: Acceso denegado»). | `apps/desktop/src/app.rs` · `save_inner` y `autosave`: un solo aviso en español, que remite a «Guardar una copia», y reintento cada 10 s. El atajo Ctrl+S sigue avisando siempre. | `a_document_that_cannot_be_written_keeps_the_edits_and_warns_once` |
+| D-05 (F01, F02) | Corregido · P0 | No existía «Guardar como copia». Ante un destino sin escritura no había forma de llevarse el trabajo a otra carpeta. | `crates/document/src/project.rs` · `Project::copy_to` (sin el bloqueo, el diario ni el estado de Studio; quita el solo lectura). Menú Archivo → Guardar una copia… (`save_copy_to`), que también lleva a la copia lo que no se pudo guardar. | `a_copy_opens_elsewhere_without_the_session_files`, `save_a_copy_continues_in_the_copy_and_keeps_the_original`, `a_copy_rescues_edits_that_could_not_be_saved` |
+| D-06 (§4) | Corregido · P1 | El ajuste «Puerto del puente» dice que se usa al abrir el siguiente proyecto, pero solo se leía al arrancar la aplicación. | `apps/desktop/src/settings.rs` · `apply_changes`. | `a_new_port_is_used_by_the_next_project_without_restarting` |
+
+**Revisión de controles (§4 y paso 5 de la auditoría):** los 7 ajustes de Configuración se usan fuera de su ventana. Las 49 acciones de la cinta y de la paleta de órdenes (`apps/desktop/src/shell.rs`) tienen quien las ejecute. No hay botones cuyo clic se descarte.

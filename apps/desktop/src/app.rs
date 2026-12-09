@@ -85,6 +85,9 @@ pub struct App {
     pub owner: String,
     /// Recently opened project folders, newest first.
     pub recent: Vec<PathBuf>,
+    /// Last failed save: what was said and when, so autosave neither repeats
+    /// the warning nor retries every frame.
+    pub save_error: Option<(String, Instant)>,
     pub toasts: Vec<Toast>,
     pub jobs: Jobs,
     pub job_kinds: Vec<(JobId, JobKind)>,
@@ -199,6 +202,7 @@ impl App {
             divergences: Vec::new(),
             owner: String::new(),
             recent: Vec::new(),
+            save_error: None,
             toasts: Vec::new(),
             jobs: Jobs::new(2),
             job_kinds: Vec::new(),
@@ -447,6 +451,40 @@ impl App {
         self.tab = crate::shell::tab_for(t);
     }
 
+    /// Save, copy the project to an empty folder and continue in the copy.
+    pub fn save_copy_dialog(&mut self) {
+        if self.open.is_none() {
+            return;
+        }
+        let Some(dir) = rfd::FileDialog::new().set_title("Carpeta vacía para la copia del proyecto").pick_folder() else {
+            return;
+        };
+        self.save_copy_to(&dir);
+    }
+
+    pub fn save_copy_to(&mut self, dir: &Path) {
+        self.save();
+        let Some(o) = &self.open else { return };
+        // What could not be saved here goes straight into the copy.
+        let copied = o.s.project.copy_to(dir).and_then(|()| {
+            let sessions = std::iter::once(&o.s)
+                .chain(self.graphics.iter().map(|g| &g.s))
+                .chain(self.scenes.iter().map(|x| &x.s))
+                .chain(self.anims.iter().map(|x| &x.s))
+                .chain(self.videos.iter().map(|x| &x.s));
+            let copy = creativity_document::Project::open(dir)?;
+            for s in sessions.filter(|s| s.dirty()) {
+                copy.save_document(&s.doc)?;
+            }
+            Ok(())
+        });
+        match copied {
+            Ok(()) => self.open_project(dir),
+            Err(creativity_core::Error::Validation(m)) => self.toast(format!("No se pudo copiar el proyecto: {m}"), true),
+            Err(e) => self.toast(format!("No se pudo copiar el proyecto: {}", explain_error(&e)), true),
+        }
+    }
+
     pub fn open_project_dialog(&mut self) {
         if let Some(dir) = rfd::FileDialog::new().set_title("Abrir proyecto de Creativity").pick_folder() {
             self.open_project(&dir);
@@ -555,6 +593,11 @@ impl App {
     }
 
     pub fn save(&mut self) {
+        self.save_inner(false);
+    }
+
+    /// `auto`: an autosave, which stays quiet about an error already shown.
+    fn save_inner(&mut self, auto: bool) {
         crate::fxpanel::save_if_dirty(self);
         let mut errors = Vec::new();
         let docs = self.graphics.iter_mut().map(|g| (&mut g.s, g.recovery.is_some())).chain(self.scenes.iter_mut().map(|s| (&mut s.s, s.recovery.is_some())));
@@ -562,22 +605,27 @@ impl App {
         for (s, waits) in docs {
             if !waits && s.dirty() {
                 if let Err(e) = s.save() {
-                    errors.push(format!("Error al guardar «{}»: {e}", s.doc.name));
+                    errors.push(format!("No se pudo guardar «{}»: {}", s.doc.name, explain_error(&e)));
                 }
             }
         }
-        for e in errors {
-            self.toast(e, true);
+        if let Some(o) = &mut self.open {
+            if o.recovery.is_none() && o.s.dirty() {
+                if let Err(e) = o.s.save() {
+                    errors.push(format!("No se pudo guardar: {}. Los cambios siguen a salvo en el diario de recuperación; usa Archivo → Guardar una copia para guardarlos en otra carpeta", explain_error(&e)));
+                }
+            }
         }
-        let Some(o) = &mut self.open else { return };
-        if o.recovery.is_some() || !o.s.dirty() {
+        if errors.is_empty() {
+            self.save_error = None;
             return;
         }
-        match o.s.save() {
-            Ok(()) => {}
-            Err(e) => {
-                let m = format!("Error al guardar: {e}");
-                self.toast(m, true);
+        let said = errors.join("\n");
+        let repeat = self.save_error.as_ref().is_some_and(|(m, _)| m == &said);
+        self.save_error = Some((said, Instant::now()));
+        if !(auto && repeat) {
+            for e in errors {
+                self.toast(e, true);
             }
         }
     }
@@ -593,8 +641,10 @@ impl App {
         let scene = self.scenes.iter().any(|s| s.s.dirty() && s.recovery.is_none() && s.drag.is_none() && s.last_change.elapsed() > wait);
         let anim = self.anims.iter().any(|a| a.s.dirty() && a.recovery.is_none() && a.drag.is_none() && a.last_change.elapsed() > wait);
         let video = self.videos.iter().any(|v| v.s.dirty() && v.recovery.is_none() && v.last_change.elapsed() > wait);
-        if due || graphic || scene || anim || video {
-            self.save();
+        // After a failure, try again every 10 s rather than every frame.
+        let backoff = self.save_error.as_ref().is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(10));
+        if (due || graphic || scene || anim || video) && !backoff {
+            self.save_inner(true);
         }
     }
 
@@ -1310,6 +1360,10 @@ impl App {
                 if ui.add_enabled(self.open.is_some(), egui::Button::new("Guardar  (Ctrl+S)")).clicked() {
                     ui.close();
                     self.save();
+                }
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Guardar una copia…")).on_hover_text("Copia el proyecto a otra carpeta y sigue trabajando en la copia").clicked() {
+                    ui.close();
+                    self.save_copy_dialog();
                 }
                 ui.add_enabled_ui(self.open.is_some(), |ui| {
                     ui.menu_button("Nuevo gráfico", |ui| {

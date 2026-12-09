@@ -84,15 +84,22 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     if !open {
         app.show_settings = false;
     }
+    apply_changes(app, &before);
+}
+
+/// Settings that act on the running app take effect as soon as they change.
+pub fn apply_changes(app: &mut App, before: &Settings) {
     let s = app.settings.clone();
-    if s != before {
-        // Canvas defaults take effect now too.
-        if s.grid != before.grid {
-            app.grid = s.grid;
-        }
-        if s.snap != before.snap {
-            app.snap = s.snap;
-        }
+    // Canvas defaults take effect now too.
+    if s.grid != before.grid {
+        app.grid = s.grid;
+    }
+    if s.snap != before.snap {
+        app.snap = s.snap;
+    }
+    // As the window says: the bridge of the next project opened uses it.
+    if s.port != before.port {
+        app.port = s.port;
     }
 }
 
@@ -202,5 +209,15 @@ mod tests {
         assert_eq!((s.snap, s.reopen_last, s.code_pause_ms), (8, true, 400));
         let back = Settings::load(Some(serde_json::to_string(&s).unwrap()));
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn a_new_port_is_used_by_the_next_project_without_restarting() {
+        let mut app = App::blank();
+        let before = app.settings.clone();
+        app.settings.port = 34999;
+        app.settings.snap = 16;
+        apply_changes(&mut app, &before);
+        assert_eq!((app.port, app.snap), (34999, 16));
     }
 }

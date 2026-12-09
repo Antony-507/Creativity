@@ -933,3 +933,88 @@ fn a_batch_applied_without_confirmation_is_not_duplicated_after_a_restart() {
     assert_eq!(studio.count("HealthLabel"), 1);
     assert_eq!(studio.state.value(&label, "Text"), Some(Value::String("10 / 100".into())));
 }
+
+/// F01: "Guardar una copia" saves, copies and continues in the copy; the
+/// original keeps what it had.
+#[test]
+fn save_a_copy_continues_in_the_copy_and_keeps_the_original() {
+    let (mut h, d) = window();
+    let label = node(&h, "HealthLabel").id;
+    set_text(&mut h, &label, "Copia 1");
+    let dest = d.0.with_file_name(format!("{} copia con tildes ñ", NodeId::new()));
+    h.state_mut().save_copy_to(&dest);
+    h.run_steps(2);
+    assert_eq!(h.state().open.as_ref().unwrap().s.project.root, dest);
+    assert_eq!(text_of(&h, &label), "Copia 1");
+    set_text(&mut h, &label, "Solo en la copia");
+    h.state_mut().save();
+    h.state_mut().open_project(&d.0);
+    h.run_steps(2);
+    assert_eq!(text_of(&h, &label), "Copia 1", "the original is untouched");
+    h.state_mut().open = None;
+    let _ = std::fs::remove_dir_all(&dest);
+}
+
+/// F02: when the document cannot be written, the edits stay (journaled and
+/// unsaved), the error is said once, and saving works again afterwards.
+#[test]
+fn a_document_that_cannot_be_written_keeps_the_edits_and_warns_once() {
+    let (mut h, d) = window();
+    let doc_path = {
+        let o = h.state().open.as_ref().unwrap();
+        let r = &o.s.project.manifest.documents[0];
+        o.s.project.resolve(&r.path).unwrap()
+    };
+    #[allow(clippy::permissions_set_readonly_false)]
+    let set_ro = |ro: bool| {
+        let mut p = std::fs::metadata(&doc_path).unwrap().permissions();
+        p.set_readonly(ro);
+        std::fs::set_permissions(&doc_path, p).unwrap();
+    };
+    set_ro(true);
+    let label = node(&h, "HealthLabel").id;
+    set_text(&mut h, &label, "sin permiso");
+    h.state_mut().open.as_mut().unwrap().last_change = std::time::Instant::now() - std::time::Duration::from_secs(2);
+    h.state_mut().toasts.clear();
+    for _ in 0..30 {
+        h.run_steps(1);
+    }
+    let errors = h.state().toasts.iter().filter(|t| t.error).count();
+    assert!(h.state().open.as_ref().unwrap().s.dirty(), "the edit is still pending");
+    assert_eq!(errors, 1, "one warning, not one per frame: {:?}", h.state().toasts.iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert!(h.state().toasts.iter().any(|t| t.text.contains("Guardar una copia") && !t.text.contains("io error")));
+    set_ro(false);
+    h.state_mut().save();
+    assert!(!h.state().open.as_ref().unwrap().s.dirty());
+    h.state_mut().open_project(&d.0);
+    assert_eq!(text_of(&h, &label), "sin permiso");
+}
+
+/// F02: with the document read-only, "Guardar una copia" still keeps the
+/// unsaved edit, in a copy that can be written.
+#[test]
+fn a_copy_rescues_edits_that_could_not_be_saved() {
+    let (mut h, d) = window();
+    let doc_path = {
+        let o = h.state().open.as_ref().unwrap();
+        o.s.project.resolve(&o.s.project.manifest.documents[0].path).unwrap()
+    };
+    let mut p = std::fs::metadata(&doc_path).unwrap().permissions();
+    p.set_readonly(true);
+    std::fs::set_permissions(&doc_path, p.clone()).unwrap();
+    let label = node(&h, "HealthLabel").id;
+    set_text(&mut h, &label, "rescatado");
+    let dest = d.0.with_file_name(format!("{} rescate", NodeId::new()));
+    h.state_mut().save_copy_to(&dest);
+    h.run_steps(2);
+    assert_eq!(h.state().open.as_ref().unwrap().s.project.root, dest);
+    assert_eq!(text_of(&h, &label), "rescatado");
+    set_text(&mut h, &label, "y se puede seguir guardando");
+    h.state_mut().save();
+    assert!(!h.state().open.as_ref().unwrap().s.dirty());
+    h.state_mut().open = None;
+    #[allow(clippy::permissions_set_readonly_false)]
+    p.set_readonly(false);
+    std::fs::set_permissions(&doc_path, p).unwrap();
+    let _ = std::fs::remove_dir_all(&dest);
+}

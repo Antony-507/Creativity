@@ -211,6 +211,50 @@ impl Project {
         }
         Ok(rel)
     }
+
+    /// Copy the whole project to `dest` (missing or empty), ready to open
+    /// there. The lock, the edit journal and the per-place Studio state stay
+    /// behind: the copy starts clean and cannot be confused with the original
+    /// session. Save before calling it.
+    pub fn copy_to(&self, dest: &Path) -> Result<()> {
+        if dest.exists() && fs::read_dir(dest)?.next().is_some() {
+            return Err(Error::Validation(format!("{} no está vacía", dest.display())));
+        }
+        let (src, dst) = (self.root.canonicalize()?, dest.to_path_buf());
+        fs::create_dir_all(&dst)?;
+        if dst.canonicalize()?.starts_with(&src) {
+            let _ = fs::remove_dir(&dst);
+            return Err(Error::Validation("la copia no puede ir dentro del propio proyecto".into()));
+        }
+        fn walk(from: &Path, to: &Path, top: bool) -> Result<()> {
+            for e in fs::read_dir(from)? {
+                let e = e?;
+                let name = e.file_name();
+                let n = name.to_string_lossy();
+                if top && (n == ".creativity.lock" || n == "journal") || n.ends_with(".creativity-tmp") {
+                    continue;
+                }
+                let target = to.join(&name);
+                if e.file_type()?.is_dir() {
+                    fs::create_dir_all(&target)?;
+                    walk(&e.path(), &target, false)?;
+                } else {
+                    fs::copy(e.path(), &target)?;
+                    // A read-only original must not make the copy read-only too.
+                    let mut perm = fs::metadata(&target)?.permissions();
+                    if perm.readonly() {
+                        #[allow(clippy::permissions_set_readonly_false)]
+                        perm.set_readonly(false);
+                        fs::set_permissions(&target, perm)?;
+                    }
+                }
+            }
+            Ok(())
+        }
+        walk(&src, &dst, true)?;
+        fs::create_dir_all(dst.join("journal"))?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -231,5 +275,29 @@ mod tests {
         }
         assert!(p2.resolve("assets/originals/a.png").is_ok());
         fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_copy_opens_elsewhere_without_the_session_files() {
+        let base = std::env::temp_dir().join(format!("crt-copia-{}", uuid::Uuid::new_v4()));
+        let dir = base.join("Mi proyecto ñ");
+        let mut p = Project::create(&dir, "Demo").unwrap();
+        let d = Document::new_ui(p.manifest.project_id.clone(), "HUD");
+        p.add_document(&d).unwrap();
+        fs::write(dir.join("assets/originals/icono.png"), b"png").unwrap();
+        fs::write(dir.join("journal/edits-x.jsonl"), b"{}").unwrap();
+        fs::write(dir.join(".creativity.lock"), b"").unwrap();
+
+        let dest = base.join("Copia con espacios");
+        p.copy_to(&dest).unwrap();
+        let c = Project::open(&dest).unwrap();
+        assert_eq!(c.first_document().unwrap(), d);
+        assert_eq!(fs::read(dest.join("assets/originals/icono.png")).unwrap(), b"png");
+        assert!(dest.join("journal").is_dir() && !dest.join("journal/edits-x.jsonl").exists());
+        assert!(!dest.join(".creativity.lock").exists());
+
+        assert!(p.copy_to(&dest).is_err(), "never into a folder with files");
+        assert!(p.copy_to(&dir.join("dentro")).is_err(), "never inside itself");
+        fs::remove_dir_all(base).ok();
     }
 }
