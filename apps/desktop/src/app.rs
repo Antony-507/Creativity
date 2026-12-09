@@ -110,6 +110,14 @@ pub struct App {
     /// Library file being moved: (current path, new path being typed).
     pub library_move: Option<(String, String)>,
     pub drag: Option<crate::canvas::Drag>,
+    /// Smart guides of the gesture under way.
+    pub guides: Vec<creativity_ui_editor::arrange::Guide>,
+    /// Where a selection rectangle began, on screen.
+    pub marquee: Option<egui::Pos2>,
+    /// The interface on every device side by side.
+    pub all_devices: bool,
+    /// A gap or padding being dragged on the canvas.
+    pub spacing_drag: Option<crate::canvas::SpacingDrag>,
     pub show_fidelity: bool,
     pub tab: Tab,
     pub tool: Tool,
@@ -202,6 +210,10 @@ impl App {
             open: None,
             selected: None,
             also: Vec::new(),
+            guides: Vec::new(),
+            marquee: None,
+            all_devices: false,
+            spacing_drag: None,
             also_of: None,
             preset: 0,
             textures: HashMap::new(),
@@ -1351,6 +1363,10 @@ impl App {
         if let Some(t) = tool {
             self.tool = t;
         }
+        let free = ctx.memory(|m| m.focused().is_none()) && self.palette.is_none();
+        if free {
+            self.arrange_shortcuts(ctx);
+        }
         let Some(node) = self.selected.as_ref().and_then(|s| self.view_doc()?.get(s).cloned()) else {
             return;
         };
@@ -1360,12 +1376,8 @@ impl App {
         }
         // Arrow keys belong to the focused widget, if any.
         let free = ctx.memory(|m| m.focused().is_none()) && self.palette.is_none();
-        let arranged = self.open.as_ref().is_some_and(|o| layout::arranged(&o.s.doc, &node.id));
-        if nudge != (0, 0) && free && !node.meta.locked && !arranged && creativity_roblox::is_gui_object(&node.class) {
-            let mut p = node.get("Position").and_then(Value::as_udim2).unwrap_or(creativity_core::UDim2::from_offset(0, 0));
-            p.x.offset += nudge.0;
-            p.y.offset += nudge.1;
-            self.exec_coalesced(Command::SetProperty { id: node.id.clone(), property: "Position".into(), value: Some(Value::UDim2(p)) }, Some(&format!("nudge:{}", node.id)));
+        if nudge != (0, 0) && free {
+            self.nudge_selected(nudge.0, nudge.1);
         }
     }
 
@@ -1410,6 +1422,10 @@ impl App {
                 if ui.add_enabled(self.open.is_some(), egui::Button::new("Importar cambios de un proyecto Rojo…")).on_hover_text("Trae lo que cambió en los .rbxmx de StarterGui como un solo paso que se puede deshacer; no borra nada").clicked() {
                     ui.close();
                     self.rojo_import_dialog();
+                }
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Exportar selección (PNG, SVG o PDF)…")).on_hover_text("Lo seleccionado en el lienzo, solo y sobre fondo transparente").clicked() {
+                    ui.close();
+                    self.export_selection_dialog();
                 }
                 ui.add_enabled_ui(self.open.is_some(), |ui| {
                     ui.menu_button("Nuevo gráfico", |ui| {

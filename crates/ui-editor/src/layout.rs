@@ -52,6 +52,79 @@ fn grid_rect(area: R, cell: UDim2, pad: UDim2, vertical: bool, i: usize) -> R {
     R { x: area.x + c as f32 * (w + px), y: area.y + r as f32 * (h + py), w, h }
 }
 
+/// Which axes AutomaticSize lets grow to fit the content.
+fn automatic(doc: &Document, id: &NodeId) -> (bool, bool) {
+    match doc.get(id).and_then(|n| n.get("AutomaticSize")) {
+        Some(Value::Enum { item, .. }) => (item == "X" || item == "XY", item == "Y" || item == "XY"),
+        _ => (false, false),
+    }
+}
+
+/// The size the content of an object needs, for AutomaticSize: its padding
+/// plus its list's run, or the extent of its children. Scale parts count as
+/// nothing, since they depend on the size being worked out.
+pub fn content_size(doc: &Document, id: &NodeId) -> (f32, f32) {
+    let Some(n) = doc.get(id) else { return (0.0, 0.0) };
+    let (mut pl, mut pr, mut pt, mut pb) = (0.0, 0.0, 0.0, 0.0);
+    let mut list: Option<(bool, f32)> = None;
+    for c in n.children.iter().filter_map(|c| doc.get(c)) {
+        let off = |k: &str| udim(c.get(k)).map_or(0.0, |u| u.offset as f32);
+        match c.class.as_str() {
+            "UIPadding" => (pl, pr, pt, pb) = (off("PaddingLeft"), off("PaddingRight"), off("PaddingTop"), off("PaddingBottom")),
+            "UIListLayout" => list = Some((matches!(c.get("FillDirection"), Some(Value::Enum { item, .. }) if item == "Horizontal"), off("Padding"))),
+            _ => {}
+        }
+    }
+    let kids: Vec<(f32, f32, f32, f32)> = n
+        .children
+        .iter()
+        .filter(|c| creativity_roblox::is_gui_object(&doc.nodes[*c].class))
+        .map(|c| {
+            let k = &doc.nodes[c];
+            let s = k.get("Size").and_then(Value::as_udim2).unwrap_or_else(|| default_size(&k.class));
+            let (ax, ay) = automatic(doc, c);
+            let (cw, ch) = if ax || ay { content_size(doc, c) } else { (0.0, 0.0) };
+            let (w, h) = ((s.x.offset as f32).max(if ax { cw } else { 0.0 }), (s.y.offset as f32).max(if ay { ch } else { 0.0 }));
+            let p = k.get("Position").and_then(Value::as_udim2).unwrap_or(UDim2::from_offset(0, 0));
+            let a = k.get("AnchorPoint").and_then(Value::as_vector2).unwrap_or(Vector2 { x: 0.0, y: 0.0 });
+            (p.x.offset as f32 - a.x * w, p.y.offset as f32 - a.y * h, w, h)
+        })
+        .collect();
+    let (w, h) = match list {
+        Some((horizontal, gap)) => {
+            let run = |f: fn(&(f32, f32, f32, f32)) -> f32| kids.iter().map(f).sum::<f32>() + gap * kids.len().saturating_sub(1) as f32;
+            let most = |f: fn(&(f32, f32, f32, f32)) -> f32| kids.iter().map(f).fold(0.0, f32::max);
+            if horizontal {
+                (run(|k| k.2), most(|k| k.3))
+            } else {
+                (most(|k| k.2), run(|k| k.3))
+            }
+        }
+        None => (kids.iter().map(|k| k.0 + k.2).fold(0.0, f32::max), kids.iter().map(|k| k.1 + k.3).fold(0.0, f32::max)),
+    };
+    (w + pl + pr, h + pt + pb)
+}
+
+/// Grow a box to fit its content where AutomaticSize asks, never shrinking
+/// it, around its anchor.
+fn auto_grow(doc: &Document, id: &NodeId, r: R, anchor: Vector2) -> R {
+    let (ax, ay) = automatic(doc, id);
+    if !ax && !ay {
+        return r;
+    }
+    let (cw, ch) = content_size(doc, id);
+    let mut out = r;
+    if ax && cw > r.w {
+        out.w = cw;
+        out.x -= anchor.x * (cw - r.w);
+    }
+    if ay && ch > r.h {
+        out.h = ch;
+        out.y -= anchor.y * (ch - r.h);
+    }
+    out
+}
+
 /// Position is ignored by Roblox when a layout object arranges the siblings.
 pub fn arranged(doc: &Document, id: &NodeId) -> bool {
     doc.get(id).and_then(|n| n.parent.as_ref()).and_then(|p| doc.get(p)).is_some_and(|p| p.children.iter().any(|c| matches!(doc.nodes[c].class.as_str(), "UIListLayout" | "UIGridLayout")))
@@ -133,6 +206,7 @@ fn place_children(doc: &Document, parent: &NodeId, area: R, out: &mut HashMap<No
         } else {
             gui_rect(inner, pos, size, anchor)
         };
+        let rect = auto_grow(doc, id, rect, if list.is_some() || grid.is_some() { Vector2 { x: 0.0, y: 0.0 } } else { anchor });
         let ratio = n.children.iter().map(|c| &doc.nodes[c]).find(|c| c.class == "UIAspectRatioConstraint").map(|c| c.get("AspectRatio").and_then(Value::as_f64).unwrap_or(1.0) as f32);
         let rect = match ratio {
             Some(k) if k > 0.0 => {

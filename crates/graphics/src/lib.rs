@@ -3,8 +3,10 @@
 
 pub mod derive;
 pub mod editorial;
+pub mod from_ui;
 pub mod geom;
 pub mod ops;
+pub mod pdf;
 pub mod presets;
 pub mod render;
 pub mod schema;

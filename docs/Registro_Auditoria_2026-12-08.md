@@ -167,3 +167,18 @@ Contraste de `docs/auditoria/Creativity_Informe_de_Faltantes.md` (escrito sin ac
 | D-16 | Corregido · P2 | En el panel lateral, el campo de nueva ruta y sus botones no cabían en una fila y «Mover aquí» quedaba fuera de la vista. | Botones bajo el campo. | La prueba de ventana pulsa el botón. |
 
 **Medición en este equipo** (i7-8650U, 32 GB, Intel UHD 620, 1920 × 1080 al 125 %): editor en reposo 114 MB; HUD de 510 objetos arrastrando a 158 FPS con p95 de 7 ms; vista válida tras editar 3.251 líneas de código en 4,6 ms p95, más los 400 ms de espera configurados; escena por CPU de 20.400 triángulos a 640 × 360, 29 FPS; ejecutable de 64,6 MB. La escena con iGPU no aplica: el visor 3D dibuja por CPU. Este portátil tiene 32 GB: la medición del equipo de 8 GB sigue pendiente.
+
+## Bloque 1 del objetivo: interfaz como Figma (9-12-2026)
+
+Plan: `docs/Plan_Objetivo_Figma_Framer_Blender.md`. El imán y la deducción de la disposición automática se adaptaron de FigCraft (MIT o Apache 2.0); origen exacto y licencia en `THIRD-PARTY-NOTICES.md`, que viaja en el instalador.
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-17 (F07) | Corregido · P1 | El lienzo solo alineaba a la cuadrícula, seleccionaba de uno en uno y no tenía alinear ni distribuir. | `crates/ui-editor/src/arrange.rs`: guías inteligentes (bordes y centros de vecinos y del contenedor, espaciado igual con sus distancias, imán de un punto al redimensionar; Ctrl lo desactiva), selección por recuadro, Mayús o Ctrl+clic, mover varios a la vez, alinear (Alt+A/H/D/W/V/S) y distribuir (Alt+Mayús+H/V) en el menú contextual. | `the_canvas_snaps_selects_by_rectangle_moves_and_aligns_several` y cinco pruebas del módulo |
+| D-18 (F07) | Corregido · P1 | No había medidas entre objetos. | Con Alt, distancias al objeto bajo el puntero, al contenedor o a la pantalla. | `measure` en `arrange.rs` |
+| D-19 (F07) | Corregido · P1 | La disposición en lista o con márgenes solo se editaba con números. | `crates/ui-editor/src/autolayout.rs`: Mayús+A crea la disposición automática (deduce dirección, espaciado y márgenes; en un marco suelto lo envuelve en uno que se ajusta a su contenido con `AutomaticSize`). Sobre el lienzo, el espaciado y los márgenes se arrastran. La vista previa calcula `AutomaticSize`, que el inspector, el esquema y el complemento de Studio ya conocen. | `shift_a_makes_an_auto_layout_whose_gap_is_dragged_on_the_canvas` y dos pruebas del módulo |
+| D-20 (F07) | Corregido · P1 | Solo se veía una pantalla del ensayo de tamaños. | «Todas las pantallas»: los cinco dispositivos lado a lado; un clic en otra pantalla la activa y selecciona allí. | `all_devices_show_side_by_side_and_a_click_edits_on_that_one` |
+| D-21 (F07) | Corregido · P1 | No se podía exportar una parte del diseño. | `crates/graphics/src/from_ui.rs` convierte lo seleccionado en capas vectoriales (fondos con esquinas y contorno, textos, imágenes); `crates/graphics/src/pdf.rs` escribe un PDF vectorial (trazados, transparencias, imágenes comprimidas con alfa) y avisa de lo que no puede llevar. Menú contextual y Archivo → «Exportar selección (PNG, SVG o PDF)…»; PNG a doble resolución. Aproximaciones declaradas: recorte de descendientes, tinte de imagen y fuentes de Roblox (se usa la del editor). | `the_selection_exports_to_png_svg_and_pdf`, `an_artboard_becomes_a_valid_one_page_vector_pdf`, `a_rounded_button_with_centred_text_renders_and_exports` |
+
+Pendiente del bloque: reglas fijas en los bordes del lienzo, panel de comentarios. Abrir los PDF exportados en un lector externo queda para la revisión manual.
+

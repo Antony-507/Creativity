@@ -4,6 +4,8 @@ use crate::theme;
 use creativity_commands::Command;
 use creativity_core::{NodeId, UDim2, Value, Vector2};
 use creativity_document::Document;
+use creativity_ui_editor::arrange::{self, Guide, Targets};
+use creativity_ui_editor::autolayout::{self, Side};
 use creativity_ui_editor::layout::{self, Placed, R};
 use egui::{Color32, CornerRadius, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::collections::HashMap;
@@ -28,6 +30,50 @@ pub struct Drag {
     pub anchor: Vector2,
     /// Position is owned by a list or grid.
     pub arranged: bool,
+    /// The rest of the selection, moving along, with where each started.
+    pub others: Vec<(NodeId, UDim2)>,
+    /// What the moving objects snap to.
+    pub targets: Targets,
+    /// The dragged handle's point when the gesture began, in device units.
+    pub handle_px: (f32, f32),
+}
+
+/// A gap or a padding of an auto layout, dragged on the canvas.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Spacing {
+    Gap { horizontal: bool },
+    Pad(Side),
+}
+
+#[derive(Clone)]
+pub struct SpacingDrag {
+    pub frame: NodeId,
+    pub kind: Spacing,
+    pub start_pointer: Pos2,
+    pub start: i32,
+}
+
+const SPACING: Color32 = Color32::from_rgb(240, 80, 160);
+
+/// Smart guides in red, with their distances.
+pub const GUIDE: Color32 = Color32::from_rgb(242, 72, 34);
+
+pub fn draw_guides(p: &egui::Painter, origin: Pos2, scale: f32, guides: &[Guide]) {
+    for g in guides {
+        let (a, b) = (origin + Vec2::new(g.x0, g.y0) * scale, origin + Vec2::new(g.x1, g.y1) * scale);
+        p.line_segment([a, b], Stroke::new(1.0, GUIDE));
+        if let Some(t) = &g.label {
+            let gal = p.layout_no_wrap(t.clone(), egui::FontId::proportional(10.5), Color32::WHITE);
+            let r = Rect::from_center_size(a.lerp(b, 0.5), gal.size()).expand2(Vec2::new(4.0, 1.0));
+            p.rect_filled(r, 2.0, GUIDE);
+            p.galley(r.min + Vec2::new(4.0, 1.0), gal, Color32::WHITE);
+        } else {
+            for e in [a, b] {
+                p.line_segment([e - Vec2::splat(2.5), e + Vec2::splat(2.5)], Stroke::new(1.0, GUIDE));
+                p.line_segment([e + Vec2::new(-2.5, 2.5), e + Vec2::new(2.5, -2.5)], Stroke::new(1.0, GUIDE));
+            }
+        }
+    }
 }
 
 fn c32(c: creativity_core::Color3, alpha: f32) -> Color32 {
@@ -132,6 +178,9 @@ pub fn items(doc: &Document, placed: &HashMap<NodeId, Placed>) -> Vec<Item> {
     out
 }
 
+/// A design laid out on one device: where each object lands, and what is drawn.
+type Laid = (HashMap<NodeId, Placed>, Vec<Item>);
+
 /// Revision, simulated state, long text and device.
 type ViewKey = (u64, Option<String>, bool, usize);
 
@@ -150,6 +199,8 @@ pub struct View {
     /// Nodes in the report.
     pub warn: std::collections::HashSet<String>,
     fidelity: std::cell::OnceCell<HashMap<NodeId, Fidelity>>,
+    /// The other devices, laid out when shown side by side.
+    others: std::cell::RefCell<HashMap<usize, Rc<Laid>>>,
 }
 
 impl View {
@@ -165,7 +216,36 @@ impl View {
         let items = items(&drawn, &placed);
         let report = creativity_roblox::fidelity_report(&doc);
         let warn = report.issues.iter().map(|i| i.node_id.clone()).collect();
-        Self { key, doc, shown, drawn, placed, items, report, warn, fidelity: Default::default() }
+        Self { key, doc, shown, drawn, placed, items, report, warn, fidelity: Default::default(), others: Default::default() }
+    }
+
+    /// The design laid out on another device.
+    fn on_device(&self, i: usize) -> Rc<Laid> {
+        self.others
+            .borrow_mut()
+            .entry(i)
+            .or_insert_with(|| {
+                let (_, w, h) = PRESETS[i];
+                let placed = layout::layout(&self.drawn, R { x: 0.0, y: 0.0, w, h });
+                let items = items(&self.drawn, &placed);
+                Rc::new((placed, items))
+            })
+            .clone()
+    }
+
+    /// Visible objects, back to front.
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// The document as the canvas draws it.
+    pub fn drawn(&self) -> &Document {
+        &self.drawn
+    }
+
+    /// Where each object lands on the device, in its own units.
+    pub fn placed(&self) -> &HashMap<NodeId, Placed> {
+        &self.placed
     }
 }
 
@@ -265,8 +345,15 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     let area = resp.rect;
     painter.rect_filled(area, 0.0, Color32::from_rgb(30, 30, 30));
 
-    // View: zoom 1.0 fits the whole device.
-    let fit = ((area.width() - 48.0) / sw).min((area.height() - 48.0) / sh).max(0.02);
+    // Every device side by side, like frames on a board, or only the one being edited.
+    const BETWEEN: f32 = 120.0;
+    let devices: Vec<usize> = if app.all_devices { (0..PRESETS.len()).collect() } else { vec![app.preset] };
+    let row_w = devices.iter().map(|i| PRESETS[*i].1).sum::<f32>() + BETWEEN * (devices.len() - 1) as f32;
+    let row_h = devices.iter().map(|i| PRESETS[*i].2).fold(0.0, f32::max);
+    let top = if app.all_devices { 28.0 } else { 0.0 };
+
+    // View: zoom 1.0 fits the whole device (or the whole row).
+    let fit = ((area.width() - 48.0) / row_w).min((area.height() - 48.0 - top) / row_h).max(0.02);
     if resp.hovered() {
         let (scroll, pinch, ptr) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta(), i.pointer.hover_pos()));
         let f = pinch * (scroll * 0.0025).exp();
@@ -287,8 +374,47 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     }
     let scale = fit * app.zoom;
     app.view_scale = scale;
-    let screen = Rect::from_center_size(area.center() + app.pan, Vec2::new(sw, sh) * scale);
+    let row = Rect::from_center_size(area.center() + app.pan + Vec2::new(0.0, top / 2.0), Vec2::new(row_w, row_h) * scale);
+    let mut screens = Vec::new();
+    let mut x = row.left();
+    for i in &devices {
+        let (_, w, h) = PRESETS[*i];
+        screens.push((*i, Rect::from_min_size(Pos2::new(x, row.top()), Vec2::new(w, h) * scale)));
+        x += (w + BETWEEN) * scale;
+    }
+    let screen = screens.iter().find(|s| s.0 == app.preset).map(|s| s.1).unwrap_or(row);
     app.screen_rect = screen;
+    if app.all_devices {
+        if let Some(view) = app.view() {
+            let ctx = ui.ctx().clone();
+            let editing = app.preset;
+            for (i, r) in screens.iter().filter(|s| s.0 != editing) {
+                let other = view.on_device(*i);
+                let c = painter.with_clip_rect(r.intersect(area));
+                backdrop(&c, *r);
+                draw(&c, &view.drawn, &other.1, r.min, scale, &mut |rel| app.texture(&ctx, rel), &mut |_, _, _| {});
+                painter.rect_stroke(*r, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Outside);
+            }
+        }
+        for (i, r) in &screens {
+            let active = *i == app.preset;
+            let color = if active { theme::ACCENT } else { Color32::from_gray(170) };
+            painter.text(r.left_top() - Vec2::new(0.0, 6.0), egui::Align2::LEFT_BOTTOM, PRESETS[*i].0, if active { theme::bold(12.0) } else { egui::FontId::proportional(12.0) }, color);
+        }
+        // A click on another device makes it the one being edited, selecting what is under the pointer.
+        if resp.clicked() {
+            if let (Some(pos), Some(view)) = (resp.interact_pointer_pos(), app.view()) {
+                if let Some((i, r)) = screens.iter().find(|s| s.0 != app.preset && s.1.contains(pos)) {
+                    let other = view.on_device(*i);
+                    let l = (pos - r.min) / scale;
+                    app.selected = other.1.iter().rev().find(|it| it.p.rect.contains(l.x, l.y) && !view.drawn.nodes[&it.p.id].meta.locked).map(|it| it.p.id.clone());
+                    app.preset = *i;
+                    app.reveal = true;
+                    return;
+                }
+            }
+        }
+    }
     let clip = painter.with_clip_rect(screen.intersect(area));
     backdrop(&clip, screen);
     painter.rect_stroke(screen, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Outside);
@@ -323,9 +449,15 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     });
     legend(&painter, area, map);
 
-    // Selection, size label and handles.
-    let sel_rect = app.selected.as_ref().and_then(|s| placed.get(s)).map(|p| (to_screen(&p.rect), p.rect));
-    let locked = app.selected.as_ref().and_then(|s| doc.get(s)).is_some_and(|n| n.meta.locked);
+    // Selection, size label and handles. Several objects show one box and no handles.
+    let sel = app.selection();
+    let multi = sel.len() > 1;
+    let sel_rects: Vec<Rect> = sel.iter().filter_map(|s| placed.get(s)).map(|p| to_screen(&p.rect)).collect();
+    for r in sel_rects.iter().skip(1) {
+        painter.rect_stroke(*r, 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Outside);
+    }
+    let sel_rect = if multi { arrange::bounds(placed, &sel).map(|b| (to_screen(&b), b)) } else { app.selected.as_ref().and_then(|s| placed.get(s)).map(|p| (to_screen(&p.rect), p.rect)) };
+    let locked = multi || app.selected.as_ref().and_then(|s| doc.get(s)).is_some_and(|n| n.meta.locked);
     // Small objects keep only their corner handles.
     let usable = |r: Rect, h: Handle| (h.0 != 0 || r.width() > 34.0) && (h.1 != 0 || r.height() > 34.0);
     let handle_at = |r: Rect, h: Handle| Pos2::new(r.center().x + r.width() / 2.0 * h.0 as f32, r.center().y + r.height() / 2.0 * h.1 as f32);
@@ -344,13 +476,70 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
         painter.galley(tl, g, Color32::WHITE);
     }
 
+    // Alt: distances from the selection to the object under the pointer (or to its parent).
+    let alt = ui.input(|i| i.modifiers.alt);
+    if alt && app.drag.is_none() {
+        if let (Some(a), Some(hp)) = (arrange::bounds(placed, &sel), resp.hover_pos()) {
+            let l = (hp - screen.min) / scale;
+            let under = items.iter().rev().find(|i| i.p.rect.contains(l.x, l.y) && !sel.contains(&i.p.id)).map(|i| i.p.rect);
+            let parent = app.selected.as_ref().and_then(|s| doc.get(s)?.parent.clone()).and_then(|p| placed.get(&p).map(|p| p.rect));
+            let b = under.or(parent).unwrap_or(R { x: 0.0, y: 0.0, w: sw, h: sh });
+            painter.rect_stroke(to_screen(&b), 0.0, Stroke::new(1.0, GUIDE), StrokeKind::Outside);
+            draw_guides(&painter, screen.min, scale, &arrange::measure(a, b));
+        }
+    }
+    // Auto layout: gaps and paddings of the selected frame, shown and dragged.
+    let mut bands: Vec<(Spacing, Rect, i32)> = Vec::new();
+    if let (false, Some(f)) = (multi, app.selected.clone()) {
+        if let Some(list) = autolayout::list_of(doc, &f) {
+            let horizontal = matches!(doc.get(&list).and_then(|l| l.get("FillDirection")), Some(Value::Enum { item, .. }) if item == "Horizontal");
+            let gap = autolayout::gap_of(doc, &f).unwrap_or(0);
+            for r in autolayout::gaps(doc, placed, &f) {
+                let mut sr = to_screen(&r);
+                // Thin gaps stay easy to grab.
+                sr = if horizontal { sr.expand2(Vec2::new(((6.0 - sr.width()) / 2.0).max(0.0), 0.0)) } else { sr.expand2(Vec2::new(0.0, ((6.0 - sr.height()) / 2.0).max(0.0))) };
+                bands.push((Spacing::Gap { horizontal }, sr, gap));
+            }
+            for (side, v, r) in autolayout::paddings(doc, placed, &f) {
+                let sr = to_screen(&r);
+                let sr = match side {
+                    Side::Left | Side::Right => sr.expand2(Vec2::new(((6.0 - sr.width()) / 2.0).max(0.0), 0.0)),
+                    _ => sr.expand2(Vec2::new(0.0, ((6.0 - sr.height()) / 2.0).max(0.0))),
+                };
+                bands.push((Spacing::Pad(side), sr, v));
+            }
+        }
+    }
+    let hover = resp.hover_pos();
+    let active = app.spacing_drag.as_ref().map(|d| d.kind);
+    for (kind, r, v) in &bands {
+        let lit = active == Some(*kind) || (active.is_none() && hover.is_some_and(|p| r.contains(p)));
+        if matches!(kind, Spacing::Gap { .. }) || lit {
+            painter.rect_filled(*r, 0.0, SPACING.gamma_multiply(if lit { 0.35 } else { 0.15 }));
+        }
+        if lit {
+            let g = painter.layout_no_wrap(format!("{v}"), egui::FontId::proportional(10.5), Color32::WHITE);
+            let lr = Rect::from_center_size(r.center(), g.size()).expand2(Vec2::new(4.0, 1.0));
+            painter.rect_filled(lr, 2.0, SPACING);
+            painter.galley(lr.min + Vec2::new(4.0, 1.0), g, Color32::WHITE);
+            let horizontal_cursor = matches!(kind, Spacing::Gap { horizontal: true } | Spacing::Pad(Side::Left | Side::Right));
+            ui.ctx().set_cursor_icon(if horizontal_cursor { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+        }
+    }
+    draw_guides(&painter, screen.min, scale, &app.guides);
+    if let (Some(start), Some(now)) = (app.marquee, resp.interact_pointer_pos()) {
+        let r = Rect::from_two_pos(start, now);
+        painter.rect(r, 0.0, theme::ACCENT.gamma_multiply(0.12), Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
+    }
+
     // Interaction.
     let hit = |pos: Pos2| {
         let l = (pos - screen.min) / scale;
         items.iter().rev().find(|i| i.p.rect.contains(l.x, l.y) && !doc.nodes[&i.p.id].meta.locked).map(|i| i.p.id.clone())
     };
+    let tool = app.tool;
     let handle_hit = |pos: Pos2| {
-        let (r, _) = sel_rect.filter(|_| app.tool != Tool::Move && !locked)?;
+        let (r, _) = sel_rect.filter(|_| tool != Tool::Move && !locked)?;
         HANDLES.into_iter().find(|h| usable(r, *h) && Rect::from_center_size(handle_at(r, *h), Vec2::splat(13.0)).contains(pos))
     };
     if let Some(h) = resp.hover_pos().and_then(handle_hit) {
@@ -367,8 +556,17 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     }
     if resp.clicked() || resp.secondary_clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
-            if resp.secondary_clicked() || handle_hit(pos).is_none() {
-                app.selected = hit(pos);
+            let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+            let h = hit(pos);
+            if resp.clicked() && add {
+                // Shift or Ctrl+click adds an object to the selection, or takes it out.
+                if let Some(h) = h {
+                    app.toggle_selected(h);
+                }
+            } else if resp.secondary_clicked() && h.as_ref().is_some_and(|h| sel.contains(h)) {
+                // The menu acts on the whole selection.
+            } else if resp.secondary_clicked() || handle_hit(pos).is_none() {
+                app.selected = h;
                 app.reveal = true;
             }
         }
@@ -380,49 +578,107 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
         // Where the press began, not where the drag threshold was crossed.
         if let Some(pos) = ui.input(|i| i.pointer.press_origin()) {
             let handle = handle_hit(pos);
-            let target = if handle.is_some() {
+            let band = if handle.is_none() { bands.iter().find(|b| b.1.contains(pos)) } else { None };
+            if let (Some((kind, _, v)), Some(f)) = (band, app.selected.clone()) {
+                app.spacing_drag = Some(SpacingDrag { frame: f, kind: *kind, start_pointer: pos, start: *v });
+            }
+            // Dragging inside the selection moves all of it, even under its children.
+            let unlocked = |s: &NodeId| doc.get(s).is_some_and(|n| !n.meta.locked);
+            let inside = handle.is_none() && sel.iter().all(unlocked) && sel_rects.iter().any(|r| r.contains(pos));
+            let target = if band.is_some() {
+                None
+            } else if handle.is_some() || inside {
                 app.selected.clone()
             } else {
-                // Dragging inside the selection moves it, even under its children.
-                let inside = sel_rect.is_some_and(|(r, _)| r.contains(pos)) && !locked;
-                if inside {
-                    app.selected.clone()
-                } else {
-                    hit(pos)
-                }
+                hit(pos)
             };
-            app.selected = target.clone();
-            app.reveal = true;
+            if band.is_some() {
+            } else if target.is_none() {
+                // On nothing: a selection rectangle.
+                app.marquee = Some(pos);
+            } else {
+                app.selected = target.clone();
+                app.reveal = true;
+            }
             let movable = handle.is_some() || app.tool != Tool::Scale;
             if let Some((id, p)) = target.filter(|_| movable).and_then(|id| placed.get(&id).map(|p| (id, p))) {
                 let n = &doc.nodes[&id];
+                let pos_of = |n: &creativity_document::Node| n.get("Position").and_then(Value::as_udim2).unwrap_or(UDim2::from_offset(0, 0));
+                let others: Vec<(NodeId, UDim2)> = if inside { sel.iter().skip(1).filter_map(|s| doc.get(s)).map(|o| (o.id.clone(), pos_of(o))).collect() } else { Vec::new() };
+                let mut moving = vec![id.clone()];
+                moving.extend(others.iter().map(|o| o.0.clone()));
+                let r = p.rect;
+                let handle_px = handle.map_or((0.0, 0.0), |h| (r.x + r.w * (h.0 as f32 + 1.0) / 2.0, r.y + r.h * (h.1 as f32 + 1.0) / 2.0));
                 app.drag = Some(Drag {
                     handle,
                     start_pointer: pos,
-                    start_pos: n.get("Position").and_then(Value::as_udim2).unwrap_or(UDim2::from_offset(0, 0)),
+                    start_pos: pos_of(n),
                     start_size: n.get("Size").and_then(Value::as_udim2).unwrap_or_else(|| layout::default_size(&n.class)),
                     start_px: (p.rect.w, p.rect.h),
                     anchor: n.get("AnchorPoint").and_then(Value::as_vector2).unwrap_or(Vector2 { x: 0.0, y: 0.0 }),
                     arranged: layout::arranged(doc, &id),
+                    targets: Targets::gather(doc, placed, R { x: 0.0, y: 0.0, w: sw, h: sh }, &moving),
+                    others,
+                    handle_px,
                     id,
                 });
             }
         }
     }
     if resp.dragged_by(PointerButton::Primary) {
+        if let (Some(d), Some(pos)) = (app.spacing_drag.clone(), resp.interact_pointer_pos()) {
+            let m = (pos - d.start_pointer) / scale;
+            let along = match d.kind {
+                Spacing::Gap { horizontal: true } | Spacing::Pad(Side::Left) => m.x,
+                Spacing::Gap { horizontal: false } | Spacing::Pad(Side::Top) => m.y,
+                Spacing::Pad(Side::Right) => -m.x,
+                Spacing::Pad(Side::Bottom) => -m.y,
+            };
+            let v = (d.start as f32 + along).round() as i32;
+            let cmd = app.doc().and_then(|doc| match d.kind {
+                Spacing::Gap { .. } => autolayout::set_gap(doc, &d.frame, v),
+                Spacing::Pad(side) => autolayout::set_padding(doc, &d.frame, side, v),
+            });
+            if let Some(c) = cmd {
+                app.exec_coalesced(c, Some(&format!("spacing:{}", d.frame)));
+            }
+        }
         if let (Some(d), Some(pos)) = (app.drag.clone(), resp.interact_pointer_pos()) {
-            let delta = (pos - d.start_pointer) / scale;
-            let set = |p: &str, v: UDim2| Command::SetProperty { id: d.id.clone(), property: p.into(), value: Some(Value::UDim2(v)) };
+            let mut delta = (pos - d.start_pointer) / scale;
+            // Ctrl held: no smart guides.
+            let smart = !ui.input(|i| i.modifiers.command);
+            let reach = 5.0 / scale;
+            let set = |id: &NodeId, p: &str, v: UDim2| Command::SetProperty { id: id.clone(), property: p.into(), value: Some(Value::UDim2(v)) };
             match d.handle {
                 None if d.arranged => {}
                 None => {
+                    let ((cx, cy), guides) = if smart { d.targets.snap_move(delta.x, delta.y, reach) } else { ((0.0, 0.0), Vec::new()) };
+                    let (on_x, on_y) = (guides.iter().any(|g| g.x0 == g.x1 && g.label.is_none()) || cx != 0.0, guides.iter().any(|g| g.y0 == g.y1 && g.label.is_none()) || cy != 0.0);
+                    app.guides = guides;
+                    let axis = |start: i32, d: f32, c: f32, on: bool| if on { (start as f32 + d + c).round() as i32 } else { edit::snap(start as f32 + d, app.snap) };
                     let mut p = d.start_pos;
-                    p.x.offset = edit::snap(p.x.offset as f32 + delta.x, app.snap);
-                    p.y.offset = edit::snap(p.y.offset as f32 + delta.y, app.snap);
-                    app.exec_coalesced(set("Position", p), Some(&format!("move:{}", d.id)));
+                    p.x.offset = axis(p.x.offset, delta.x, cx, on_x);
+                    p.y.offset = axis(p.y.offset, delta.y, cy, on_y);
+                    let (mx, my) = (p.x.offset - d.start_pos.x.offset, p.y.offset - d.start_pos.y.offset);
+                    let mut commands = vec![set(&d.id, "Position", p)];
+                    for (o, start) in d.others.iter().filter(|(o, _)| app.doc().is_some_and(|doc| !layout::arranged(doc, o))) {
+                        let mut q = *start;
+                        q.x.offset += mx;
+                        q.y.offset += my;
+                        commands.push(set(o, "Position", q));
+                    }
+                    app.exec_coalesced(Command::Group { label: "Mover".into(), commands }, Some(&format!("move:{}", d.id)));
                 }
                 Some(h) => {
-                    let (p, s) = edit::resize(h, (delta.x, delta.y), d.start_px, d.anchor, d.start_pos, d.start_size, app.snap);
+                    let (hx, hy) = (d.handle_px.0 + delta.x, d.handle_px.1 + delta.y);
+                    let (cx, cy, guides) = if smart { d.targets.snap_point(hx, hy, reach) } else { (None, None, Vec::new()) };
+                    let (cx, cy) = (cx.filter(|_| h.0 != 0), cy.filter(|_| h.1 != 0));
+                    app.guides = guides.into_iter().filter(|g| (g.x0 == g.x1 && cx.is_some()) || (g.y0 == g.y1 && cy.is_some())).collect();
+                    delta.x += cx.unwrap_or(0.0);
+                    delta.y += cy.unwrap_or(0.0);
+                    let grid = if cx.is_some() || cy.is_some() { 1 } else { app.snap };
+                    let set = |p: &str, v: UDim2| set(&d.id, p, v);
+                    let (p, s) = edit::resize(h, (delta.x, delta.y), d.start_px, d.anchor, d.start_pos, d.start_size, grid);
                     let mut commands = vec![set("Size", s)];
                     if !d.arranged {
                         commands.push(set("Position", p));
@@ -436,14 +692,58 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
         if app.drag.as_ref().is_some_and(|d| d.arranged && d.handle.is_none()) {
             app.toast("Una lista o cuadrícula coloca este objeto; cambia LayoutOrder para moverlo", false);
         }
+        if let (Some(start), Some(end)) = (app.marquee.take(), resp.interact_pointer_pos()) {
+            let (a, b) = ((start - screen.min) / scale, (end - screen.min) / scale);
+            let area = R { x: a.x.min(b.x), y: a.y.min(b.y), w: (a.x - b.x).abs(), h: (a.y - b.y).abs() };
+            let mut caught = arrange::marquee(doc, placed, area);
+            if ui.input(|i| i.modifiers.shift || i.modifiers.command) {
+                let mut all = sel.clone();
+                all.extend(caught.into_iter().filter(|c| !sel.contains(c)));
+                caught = all;
+            }
+            app.set_selection(caught);
+        }
         app.drag = None;
+        app.spacing_drag = None;
+        app.guides.clear();
     }
     let node = app.selected.as_ref().and_then(|s| doc.get(s)).cloned();
     resp.context_menu(|ui| match &node {
-        Some(n) => crate::explorer::menu(app, ui, n),
+        Some(n) => {
+            if ui.add(egui::Button::new("Añadir disposición automática").shortcut_text("Mayús+A")).on_hover_text("Ordena la selección en fila o columna con UIListLayout, con el espaciado y los márgenes que ya tiene").clicked() {
+                ui.close();
+                app.add_auto_layout_selected();
+            }
+            align_menu(app, ui);
+            if ui.button("Exportar selección (PNG, SVG o PDF)…").clicked() {
+                ui.close();
+                app.export_selection_dialog();
+            }
+            crate::explorer::menu(app, ui, n)
+        }
         None => {
             ui.label("Haz clic en un objeto para ver sus acciones");
             crate::settings::advanced_node(app, ui, None, true);
+        }
+    });
+}
+
+/// Align and distribute, for the selection.
+pub fn align_menu(app: &mut App, ui: &mut egui::Ui) {
+    let n = app.selection().len();
+    ui.menu_button(if n > 1 { format!("Alinear {n} objetos") } else { "Alinear con el contenedor".to_string() }, |ui| {
+        for (how, keys) in arrange::Align::ALL.into_iter().zip(["Alt+A", "Alt+H", "Alt+D", "Alt+W", "Alt+V", "Alt+S"]) {
+            if ui.add(egui::Button::new(how.label()).shortcut_text(keys)).clicked() {
+                ui.close();
+                app.align_selected(how);
+            }
+        }
+        ui.separator();
+        for (h, text, keys) in [(true, "Distribuir en horizontal", "Alt+Mayús+H"), (false, "Distribuir en vertical", "Alt+Mayús+V")] {
+            if ui.add_enabled(n >= 3, egui::Button::new(text).shortcut_text(keys)).on_disabled_hover_text("Selecciona tres objetos o más").clicked() {
+                ui.close();
+                app.distribute_selected(h);
+            }
         }
     });
 }
@@ -459,6 +759,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
                 if theme::icon_button(ui, "fit", "Encajar (F)", true).clicked() {
                     app.fit();
                 }
+                ui.toggle_value(&mut app.all_devices, "Todas las pantallas").on_hover_text("Muestra el diseño en todos los dispositivos a la vez, uno al lado del otro; haz clic en uno para editar en él");
                 crate::ribbon::snap_combo(app, ui);
                 crate::ribbon::device_combo(app, ui, "canvas-device");
                 state_combo(app, ui);

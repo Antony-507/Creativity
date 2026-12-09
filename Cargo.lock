@@ -1169,6 +1169,7 @@ dependencies = [
  "epaint_default_fonts",
  "i_overlay",
  "image",
+ "miniz_oxide 0.8.9",
  "serde",
  "serde_json",
  "skrifa",

@@ -24,6 +24,7 @@ if (Test-Path $paquete) { Remove-Item -Recurse -Force $paquete }
 New-Item -ItemType Directory -Force (Join-Path $paquete 'extensions\ejemplo') | Out-Null
 Copy-Item (Join-Path $rel 'Creativity.exe') $paquete
 Copy-Item (Join-Path $rel 'creativity-cli.exe') $paquete
+Copy-Item (Join-Path $raiz 'THIRD-PARTY-NOTICES.md') $paquete
 & (Join-Path $rel 'creativity-cli.exe') plugin build --out (Join-Path $paquete 'CreativityBridge.rbxmx')
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el complemento de Studio' }
 Copy-Item (Join-Path $rel 'ext-ejemplo.exe') (Join-Path $paquete 'extensions\ejemplo')

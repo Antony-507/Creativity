@@ -236,6 +236,7 @@ const ENUM_ITEMS: &[(&str, &[&str])] = &[
     ("SortOrder", &["Name", "LayoutOrder"]),
     ("HorizontalAlignment", &["Center", "Left", "Right"]),
     ("VerticalAlignment", &["Center", "Top", "Bottom"]),
+    ("AutomaticSize", &["None", "X", "Y", "XY"]),
 ];
 
 pub fn edit_value(ui: &mut egui::Ui, name: &str, kind: ValueKind, enum_type: Option<&str>, v: Option<&Value>, focus: bool) -> Option<Value> {

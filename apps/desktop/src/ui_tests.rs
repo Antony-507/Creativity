@@ -136,10 +136,11 @@ fn canvas_handle_resizes_from_the_top_with_bottom_anchor() {
     h.state_mut().selected = Some(node(&h, "HealthBar").id);
     h.run_steps(2);
     let from = on_screen(&h, 344.0, 1022.0); // top-right handle
+    // Pulled 60 px up, the top edge lands 2 px from the ability button's top (960) and snaps to it.
     let by = Vec2::new(80.0, -60.0) * h.state().view_scale;
     drag(&mut h, from, by);
     let n = node(&h, "HealthBar");
-    assert_eq!(n.get("Size"), Some(&Value::UDim2(UDim2::new(0.0, 400, 0.0, 94))));
+    assert_eq!(n.get("Size"), Some(&Value::UDim2(UDim2::new(0.0, 400, 0.0, 96))));
     assert_eq!(n.get("Position"), Some(&Value::UDim2(UDim2::new(0.0, 24, 1.0, -24))));
     h.state_mut().undo();
     assert_eq!(node(&h, "HealthBar").get("Size"), Some(&Value::UDim2(UDim2::new(0.0, 320, 0.0, 34))));
@@ -1131,4 +1132,147 @@ fn a_rojo_project_is_written_and_its_changes_come_back_once() {
     h.state_mut().undo();
     assert_eq!(text_of(&h, &label), "80 / 100", "the import is one undo step");
     std::fs::remove_dir_all(&rojo).ok();
+}
+
+/// Smart guides, a selection rectangle, moving several objects and aligning
+/// them from the keyboard, all on the interface canvas.
+#[test]
+fn the_canvas_snaps_selects_by_rectangle_moves_and_aligns_several() {
+    let (mut h, _d) = window();
+    let (bar, btn) = (node(&h, "HealthBar").id, node(&h, "AbilityButton").id);
+    let y = |h: &Harness<'_, App>, id: &NodeId| h.state().view().unwrap().placed()[id].rect;
+    // The button's bottom lines up with the bar's (1056). Dragged 3 px off, it snaps back and shows the guide.
+    h.state_mut().selected = Some(btn.clone());
+    h.run_steps(2);
+    let from = on_screen(&h, 1848.0, 1000.0);
+    let s = h.state().view_scale;
+    h.event(Event::PointerMoved(from));
+    h.run_steps(2);
+    button(&mut h, from, true);
+    for to in [from + Vec2::new(0.0, -60.0), from + Vec2::new(0.0, -3.0 * s)] {
+        h.event(Event::PointerMoved(to));
+        h.run_steps(1);
+    }
+    assert!(h.state().guides.iter().any(|g| g.y0 == g.y1 && (g.y0 - 1056.0).abs() < 0.5), "{:?}", h.state().guides);
+    button(&mut h, from + Vec2::new(0.0, -3.0 * s), false);
+    h.run_steps(2);
+    assert_eq!((y(&h, &btn).y + y(&h, &btn).h).round(), 1056.0, "snapped back onto the bar's bottom");
+    assert!(h.state().guides.is_empty(), "guides go when the gesture ends");
+
+    // A rectangle over the bottom of the screen catches both, and not what is inside them.
+    let a = on_screen(&h, 8.0, 900.0);
+    drag(&mut h, a, Vec2::new(1905.0, 175.0) * s);
+    let mut sel = h.state().selection();
+    sel.sort();
+    let mut both = vec![bar.clone(), btn.clone()];
+    both.sort();
+    assert_eq!(sel, both);
+
+    // Dragging one of them moves both, in one undo step.
+    let (b0, n0) = (y(&h, &bar).y, y(&h, &btn).y);
+    let a = on_screen(&h, 100.0, 1040.0);
+    drag(&mut h, a, Vec2::new(0.0, -100.0) * s);
+    assert_eq!(((b0 - y(&h, &bar).y).round(), (n0 - y(&h, &btn).y).round()), (100.0, 100.0));
+    assert_eq!(h.state().selection().len(), 2, "the selection stays");
+
+    // Alt+W lines up their tops; undo takes it back.
+    if let Some(f) = h.ctx.memory(|m| m.focused()) {
+        h.ctx.memory_mut(|m| m.surrender_focus(f));
+    }
+    h.key_press_modifiers(Modifiers::ALT, egui::Key::W);
+    h.run_steps(2);
+    assert_eq!(y(&h, &bar).y, y(&h, &btn).y);
+    h.state_mut().undo();
+    h.run_steps(2);
+    assert_ne!(y(&h, &bar).y, y(&h, &btn).y);
+}
+
+fn doc(h: &Harness<'_, App>) -> creativity_document::Document {
+    h.state().open.as_ref().unwrap().s.doc.clone()
+}
+
+/// Shift+A puts the selection in an auto layout row; the pink gap between
+/// the objects is dragged to change the spacing, and both steps undo.
+#[test]
+fn shift_a_makes_an_auto_layout_whose_gap_is_dragged_on_the_canvas() {
+    let (mut h, _d) = window();
+    let (bar, btn) = (node(&h, "HealthBar").id, node(&h, "AbilityButton").id);
+    let gui = node(&h, "CreativityHUD").id;
+    h.state_mut().set_selection(vec![bar.clone(), btn.clone()]);
+    h.run_steps(2);
+    if let Some(f) = h.ctx.memory(|m| m.focused()) {
+        h.ctx.memory_mut(|m| m.surrender_focus(f));
+    }
+    h.key_press_modifiers(Modifiers::SHIFT, egui::Key::A);
+    h.run_steps(3);
+    let frame = h.state().selected.clone().unwrap();
+    let d = doc(&h);
+    assert_eq!(d.nodes[&frame].parent, Some(gui.clone()));
+    assert_eq!((d.nodes[&bar].parent.as_ref(), d.nodes[&btn].parent.as_ref()), (Some(&frame), Some(&frame)));
+    let gap = creativity_ui_editor::autolayout::gap_of(&d, &frame).unwrap();
+    assert_eq!(gap, 1800 - 344, "the gap they had");
+
+    // The gap band lies between the bar (ends at 344) and the button: drag it 400 px left.
+    let s = h.state().view_scale;
+    let from = on_screen(&h, 344.0 + gap as f32 / 2.0, 1020.0);
+    drag(&mut h, from, Vec2::new(-400.0, 0.0) * s);
+    let now = creativity_ui_editor::autolayout::gap_of(&doc(&h), &frame).unwrap();
+    assert!((now - (gap - 400)).abs() <= 1, "{now}");
+    assert_eq!(doc(&h).nodes[&bar].parent, Some(frame.clone()), "dragging the gap moves nothing else");
+
+    h.state_mut().undo();
+    assert_eq!(creativity_ui_editor::autolayout::gap_of(&doc(&h), &frame), Some(gap));
+    h.state_mut().undo();
+    let d = doc(&h);
+    assert!(!d.contains(&frame) && d.nodes[&bar].parent == Some(gui));
+}
+
+/// Every device side by side: a click on another one edits there, with the
+/// object under the pointer selected.
+#[test]
+fn all_devices_show_side_by_side_and_a_click_edits_on_that_one() {
+    let (mut h, _d) = window();
+    h.get_by_label("Todas las pantallas").click();
+    h.run_steps(3);
+    assert!(h.state().all_devices);
+    // The row: PC 1920, PC 1366, tablet 1024, landscape phone 844, then the portrait phone (390 × 844), 120 apart.
+    let s = h.state().view_scale;
+    let x = 1920.0 + 1366.0 + 1024.0 + 844.0 + 4.0 * 120.0;
+    // On the portrait phone the ability button sits at x 270..366, y 724..820; its icon covers the middle.
+    let at = h.state().screen_rect.min + Vec2::new(x + 282.0, 812.0) * s;
+    h.event(Event::PointerMoved(at));
+    h.run_steps(1);
+    button(&mut h, at, true);
+    button(&mut h, at, false);
+    h.run_steps(3);
+    assert_eq!(egui_preset_name(&h), "Teléfono vertical 390×844");
+    assert_eq!(h.state().selected, Some(node(&h, "AbilityButton").id));
+}
+
+fn egui_preset_name(h: &Harness<'_, App>) -> &'static str {
+    crate::app::PRESETS[h.state().preset].0
+}
+
+/// The selection exports alone: PNG at twice its size, SVG and a vector PDF.
+#[test]
+fn the_selection_exports_to_png_svg_and_pdf() {
+    let (mut h, d) = window();
+    let btn = node(&h, "AbilityButton").id;
+    h.state_mut().set_selection(vec![btn]);
+    h.run_steps(2);
+    let base = d.0.with_extension("export");
+    std::fs::create_dir_all(&base).unwrap();
+    for ext in ["png", "svg", "pdf"] {
+        h.state_mut().export_selection_to(&base.join(format!("boton.{ext}")));
+    }
+    let png = image::open(base.join("boton.png")).unwrap().to_rgba8();
+    assert_eq!(png.dimensions(), (192, 192), "96 × 96 at twice the size");
+    assert!(png.get_pixel(2, 2).0[3] < 100, "the round button leaves its corners clear");
+    assert!(png.get_pixel(96, 170).0[3] > 200, "and fills its middle");
+    let svg = std::fs::read_to_string(base.join("boton.svg")).unwrap();
+    assert!(svg.contains("<svg") && svg.contains("viewBox"));
+    let pdf = std::fs::read(base.join("boton.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF-1.4") && pdf.ends_with(b"%%EOF\n"));
+    assert!(h.state().toasts.last().is_some_and(|t| !t.error), "the last export went well");
+    std::fs::remove_dir_all(&base).ok();
 }

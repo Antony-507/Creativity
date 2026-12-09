@@ -2,6 +2,8 @@
 //! responsive rehearsal, templates, Luau contract and Figma import. No GUI
 //! toolkit here, so the desktop app, the CLI and MCP share it.
 
+pub mod arrange;
+pub mod autolayout;
 pub mod code;
 pub mod figma;
 pub mod layout;

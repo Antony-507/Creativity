@@ -101,6 +101,7 @@ const GUI_OBJECT: &[PropSpec] = &[
     p("LayoutOrder", Number),
     p("Rotation", Number),
     p("ClipsDescendants", Bool),
+    e("AutomaticSize", "AutomaticSize"),
 ];
 const TEXT: &[PropSpec] = &[
     p("Text", String),

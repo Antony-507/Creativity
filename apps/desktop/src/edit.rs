@@ -85,6 +85,7 @@ pub fn default_value(class: &str, prop: &str, kind: ValueKind) -> Value {
                 "SortOrder" => "LayoutOrder",
                 "HorizontalAlignment" => "Left",
                 "VerticalAlignment" => "Top",
+                "AutomaticSize" => "None",
                 _ => "",
             };
             Value::enum_item(prop, item)
@@ -97,7 +98,7 @@ pub const CATEGORIES: [&str; 6] = ["Apariencia", "Datos", "Texto", "Imagen", "Di
 
 pub fn category(prop: &str) -> &'static str {
     match prop {
-        "Position" | "Size" | "AnchorPoint" | "Rotation" | "ZIndex" | "LayoutOrder" | "DisplayOrder" => "Datos",
+        "Position" | "Size" | "AutomaticSize" | "AnchorPoint" | "Rotation" | "ZIndex" | "LayoutOrder" | "DisplayOrder" => "Datos",
         p if p == "Font" || p == "RichText" || p.starts_with("Text") => "Texto",
         p if p == "ScaleType" || p.starts_with("Slice") || p.starts_with("Image") => "Imagen",
         p if p.contains("Padding") || p.ends_with("Alignment") => "Distribución",

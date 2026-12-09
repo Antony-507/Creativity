@@ -10,6 +10,7 @@ mod anim;
 mod anim_tests;
 mod apanel;
 mod app;
+mod arrange;
 mod atime;
 mod assist;
 mod automate;
