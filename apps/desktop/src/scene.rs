@@ -84,6 +84,9 @@ pub struct Space {
     /// Where the viewport is in the window.
     pub area: egui::Rect,
     pub mode: Mode,
+    /// Path-traced picture instead of the raster one.
+    pub rendered: bool,
+    pub live: Option<crate::rview::Live>,
     pub light: Light,
     /// Looking through this camera of the scene.
     pub through: Option<NodeId>,
@@ -147,6 +150,8 @@ impl Space {
             fit: true,
             area: egui::Rect::NOTHING,
             mode: Mode::Shaded,
+            rendered: false,
+            live: None,
             light: Light::default(),
             through: None,
             drag: None,

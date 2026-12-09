@@ -235,6 +235,8 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     painter.rect_filled(area, 0.0, Color32::from_rgb(30, 30, 30));
     let ctx = ui.ctx().clone();
     let (images, meshes, grid) = (app.images.clone(), app.meshes.clone(), app.grid3);
+    // The rendered view reads the look from the render panel.
+    let look = app.fx.look();
     let Some(sp) = app.sp_mut() else { return };
     sp.area = area;
     if std::mem::take(&mut sp.fit) {
@@ -253,7 +255,31 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
     let ppp = ctx.pixels_per_point() * if sp.slow && moving { 0.5 } else { 1.0 };
     let px = [(area.width() * ppp).round().max(1.0) as u32, (area.height() * ppp).round().max(1.0) as u32];
     let key = Key { rev: sp.s.doc.revision, camera: eye.camera, size: px, mode: sp.mode, light: sp.light, grid, sel: set_of(&sp.sel), marked: sp.marked.clone() };
-    if !sp.cache.as_ref().is_some_and(|(k, _)| *k == key) {
+    if sp.rendered {
+        // A quarter of the pixels while moving, half once still.
+        let k = if moving { 0.25 } else { 0.5 };
+        let full = area.size() * ctx.pixels_per_point() * k;
+        let size = [full.x.round().max(1.0) as u32, full.y.round().max(1.0) as u32];
+        let c = Ctx { project: Some(&sp.s.project), images: &images, meshes: &meshes };
+        let roots = sp.roots();
+        let live = sp.live.get_or_insert_with(Default::default);
+        live.update(&ctx, &sp.s.doc, &c, &roots, eye.camera, size, &look);
+        if let Some(t) = &live.texture {
+            painter.image(t.id(), area, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        }
+        let status = match &live.error {
+            Some(e) => e.clone(),
+            None if live.running() => format!("Render · {} de {} muestras", live.samples, crate::rview::SAMPLES),
+            None => format!("Render · {} muestras", live.samples),
+        };
+        let gal = painter.layout_no_wrap(status, egui::FontId::proportional(11.0), theme::TEXT);
+        let at = Pos2::new(area.left() + 10.0, area.top() + 8.0);
+        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(Vec2::new(6.0, 3.0)), 3.0, Color32::from_black_alpha(170));
+        painter.galley(at, gal, theme::TEXT);
+    } else {
+        sp.live = None;
+    }
+    if !sp.rendered && !sp.cache.as_ref().is_some_and(|(k, _)| *k == key) {
         let t = std::time::Instant::now();
         let c = Ctx { project: Some(&sp.s.project), images: &images, meshes: &meshes };
         let v = View { camera: eye.camera, width: px[0], height: px[1], mode: sp.mode, light: sp.light, background: [0.14, 0.15, 0.17, 1.0], grid, selected: &key.sel, marked: &sp.marked };
@@ -269,7 +295,7 @@ pub fn canvas(app: &mut App, ui: &mut egui::Ui) {
             _ => sp.cache = Some((key, crate::gcanvas::texture(&ctx, "scene", &img))),
         }
     }
-    if let Some((_, t)) = &sp.cache {
+    if let (false, Some((_, t))) = (sp.rendered, &sp.cache) {
         painter.image(t.id(), area, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
     }
     if sp.slow && moving {

@@ -217,6 +217,9 @@ pub fn ribbon(app: &mut App, ui: &mut Ui, has: bool) {
         if ribbon_button(ui, "export", "Exportar", true, false, "Secuencia .rbxmx en exports/").clicked() {
             app.a_export();
         }
+        if ribbon_button(ui, "image", "Renderizar", true, false, "Vídeo o serie de PNG trazados fotograma a fotograma, con la luz, el tamaño y las muestras de Efectos → Render por CPU").clicked() {
+            app.render_movie_dialog();
+        }
     });
 }
 

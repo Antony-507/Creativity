@@ -137,9 +137,9 @@ pub struct FxUi {
     flipbook: Option<Task<Result<fb::Flipbook, String>>>,
     fb_out: Option<(fb::Flipbook, TextureHandle)>,
     // Render
-    rsize: [u32; 2],
-    samples: u32,
-    bounces: u32,
+    pub rsize: [u32; 2],
+    pub samples: u32,
+    pub bounces: u32,
     denoise: bool,
     denoise_radius: u32,
     /// What surrounds the scene: 0 its background colour, 1 a sky, 2 an HDRI.
@@ -887,12 +887,42 @@ fn document_scene(app: &App) -> Result<(nr::Scene, nr::Camera, String), String> 
     Ok((cs.scene, cs.camera, info))
 }
 
-fn develop(fx: &FxUi) -> nr_look::Develop {
+/// The render panel's settings that decide how a render looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub env: usize,
+    pub hdri: Option<PathBuf>,
+    pub env_intensity: f32,
+    pub env_rotation: f32,
+    pub bounces: u32,
+    pub exposure: f32,
+    pub filmic: bool,
+    pub aperture: f32,
+    pub focus: f32,
+}
+
+impl FxUi {
+    pub fn look(&self) -> Look {
+        Look {
+            env: self.env,
+            hdri: self.hdri.clone(),
+            env_intensity: self.env_intensity,
+            env_rotation: self.env_rotation,
+            bounces: self.bounces,
+            exposure: self.exposure,
+            filmic: self.filmic,
+            aperture: self.aperture,
+            focus: self.focus,
+        }
+    }
+}
+
+pub(crate) fn develop(fx: &Look) -> nr_look::Develop {
     nr_look::Develop { exposure: fx.exposure, tone: if fx.filmic { nr_look::ToneMap::Filmic } else { nr_look::ToneMap::Standard } }
 }
 
 /// The sky or HDRI chosen, at its intensity; `None` for the plain background.
-fn environment(fx: &FxUi) -> Result<Option<nr_look::Environment>, String> {
+pub(crate) fn environment(fx: &Look) -> Result<Option<nr_look::Environment>, String> {
     Ok(match fx.env {
         1 => Some(match nr_look::Environment::day() {
             nr_look::Environment::Sky { zenith, horizon, ground, sun_dir, sun } => {
@@ -976,7 +1006,7 @@ fn render(app: &mut App, ui: &mut Ui) {
     if let Some(real) = start {
         let built = if real { document_scene(app) } else { Ok({ let (s, c) = example_scene(); (s, c, "Escena de ejemplo".to_string()) }) };
         let built = built.and_then(|(mut scene, cam, info)| {
-            if let Some(env) = environment(&app.fx)? {
+            if let Some(env) = environment(&app.fx.look())? {
                 if app.fx.bounces == 0 {
                     // Direct light only: the surroundings still tint the shadows.
                     scene.ambient = env.average() * 0.5;
@@ -1020,7 +1050,7 @@ fn render(app: &mut App, ui: &mut Ui) {
         progress_row(ui, jobs, t);
         let pass = fx.render_pass.lock().ok().and_then(|mut g| g.take());
         if let Some((img, n)) = pass {
-            let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(fx)));
+            let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(&fx.look())));
             fx.rendered = Some((img, tex, n));
             fx.developed = Some((fx.exposure, fx.filmic));
         }
@@ -1028,7 +1058,7 @@ fn render(app: &mut App, ui: &mut Ui) {
             fx.render = None;
             match r.and_then(|r| r) {
                 Ok((img, passes)) => {
-                    let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(fx)));
+                    let tex = texture(ui, "fx-render", img.width, img.height, &img.developed(develop(&fx.look())));
                     fx.rendered = Some((img, tex, fx.samples));
                     fx.developed = Some((fx.exposure, fx.filmic));
                     fx.passes = Some(passes);
@@ -1039,7 +1069,7 @@ fn render(app: &mut App, ui: &mut Ui) {
     }
     // Exposure and the curve develop the same render again, without tracing.
     if fx.developed.is_some_and(|d| d != (fx.exposure, fx.filmic)) {
-        let d = develop(fx);
+        let d = develop(&fx.look());
         if let Some((img, tex, _)) = &mut fx.rendered {
             *tex = texture(ui, "fx-render", img.width, img.height, &img.developed(d));
         }
@@ -1052,7 +1082,7 @@ fn render(app: &mut App, ui: &mut Ui) {
         ui.label(muted(format!("{n}/{} muestras por píxel · {state}", fx.samples)));
         if fx.render.is_none() && ui.button("Guardar PNG…").clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("render.png").save_file() {
-                msg = Some(match img.save_developed(&p, develop(fx)) {
+                msg = Some(match img.save_developed(&p, develop(&fx.look())) {
                     Ok(()) => (format!("Render guardado en {}", p.display()), false),
                     Err(e) => (format!("No se pudo guardar: {e}"), true),
                 });

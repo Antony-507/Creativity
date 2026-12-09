@@ -522,3 +522,31 @@ fn studio_previews_compares_and_receives_the_clip() {
     assert_eq!(h.state().anims.len(), 2, "{:?}", h.state().toasts.last().map(|t| t.text.clone()));
     joint(&h, "Brazo");
 }
+
+/// «Renderizar» poses the rig at every frame and traces each one; with a
+/// .png name the frames land as numbered pictures.
+#[test]
+fn an_animation_renders_frame_by_frame_as_a_job() {
+    let (mut h, _d) = start();
+    turn(&mut h, "LeftUpperArm", 0.0, 0.0);
+    turn(&mut h, "LeftUpperArm", 4.0, 90.0);
+    let length = clip(&h).length;
+    {
+        let fx = &mut h.state_mut().fx;
+        fx.rsize = [24, 18];
+        fx.samples = 1;
+        fx.bounces = 0;
+    }
+    let m = h.state().movie().unwrap();
+    assert_eq!(m.frames.len(), length.round() as usize + 1);
+    assert_ne!(m.frames[0].doc.nodes, m.frames[4].doc.nodes, "the arm is posed differently");
+    let dir = std::env::temp_dir().join(format!("creativity-anim-movie-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = h.state_mut().render_movie_to(dir.join("brazo.png")).unwrap();
+    let state = h.state().jobs.wait(job, std::time::Duration::from_secs(120));
+    assert!(matches!(state, Some(creativity_jobs::JobState::Done { .. })), "{state:?}");
+    let pictures = std::fs::read_dir(&dir).unwrap().count();
+    assert_eq!(pictures, m.frames.len());
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -4,6 +4,7 @@ pub mod bake;
 pub mod bvh;
 pub mod detail;
 pub mod export;
+pub mod graph;
 pub mod inspector;
 pub mod layers;
 pub mod library;

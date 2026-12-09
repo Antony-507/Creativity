@@ -400,3 +400,87 @@ fn scenes_are_saved_and_recovered_with_the_project() {
     h.state_mut().save();
     assert!(!h.state().dirty());
 }
+
+/// The «Render» view traces the scene in the background with the viewport's
+/// camera, fills in pass after pass and starts again when the camera moves.
+#[test]
+fn the_rendered_view_fills_in_and_starts_again_when_the_camera_moves() {
+    let (mut h, _d, _) = insert_block();
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "Escena 3D").click();
+    h.run_steps(2);
+    let mode = |h: &mut H, choice: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Modo de vista").click();
+        h.run_steps(2);
+        h.get_by_label(choice).click();
+        h.run_steps(2);
+    };
+    mode(&mut h, "Render");
+    assert!(sp(&h).rendered);
+    let wait = |h: &mut H, at_least: u32| {
+        let start = std::time::Instant::now();
+        while sp(h).live.as_ref().is_none_or(|l| l.samples < at_least || l.texture.is_none()) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(60), "the rendered view fills in");
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    wait(&mut h, 4);
+    // Moving the camera starts the samples again.
+    h.state_mut().sp_mut().unwrap().orbit.yaw += 0.5;
+    h.run_steps(1);
+    assert!(sp(&h).live.as_ref().unwrap().samples < crate::rview::SAMPLES);
+    wait(&mut h, 2);
+    assert!(sp(&h).live.as_ref().unwrap().texture.is_some());
+    // Back to the shaded view: the trace stops and goes away.
+    mode(&mut h, "Sombreado");
+    assert!(!sp(&h).rendered && sp(&h).live.is_none());
+}
+
+/// «Por nodos» opens the material editor; applying bakes the maps into the
+/// project and gives each mesh of the chosen model a SurfaceAppearance, which
+/// the path tracer reads; one undo takes it back.
+#[test]
+fn a_node_material_is_baked_onto_the_meshes_of_a_model() {
+    let (mut h, _d) = window();
+    let file = lamp(&root(&h), 4.0);
+    import(&mut h, &file, None);
+    h.state_mut().finish_import();
+    h.run_steps(3);
+    let model = sp(&h).sel[0].clone();
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "Escena 3D").click();
+    h.run_steps(2);
+    h.get_by_label("Por nodos").click();
+    h.run_steps(3);
+    assert!(h.state().matnodes.is_some(), "the editor opens with the brick template");
+    h.state_mut().matnodes.as_mut().unwrap().size = 64;
+    h.state_mut().sp_mut().unwrap().sel = vec![model.clone()];
+    h.run_steps(2);
+    h.get_by_label("Aplicar a la selección").click();
+    h.run_steps(3);
+    let d = &sp(&h).s.doc;
+    let meshes = crate::matnodes::targets(d, std::slice::from_ref(&model));
+    assert_eq!(meshes.len(), 2);
+    for m in &meshes {
+        let s = scene::surface(d, &d.nodes[m]).expect("each mesh got its material");
+        for p in ["ColorFile", "RoughnessFile", "MetalnessFile", "NormalFile"] {
+            let rel = schema::get(s, p);
+            assert!(rel.starts_with("assets/materials/Ladrillo-"), "{p}: {rel}");
+            assert!(root(&h).join(&rel).exists(), "{rel} is in the project");
+        }
+    }
+    let textures = h.state().with_ctx(|c| creativity_native::render::scene_from_creativity(&sp(&h).s.doc, c, &[]).scene.textures.len());
+    assert_eq!(textures, 8, "the path tracer sees four maps on each mesh");
+    // Applying again changes the same SurfaceAppearance.
+    h.state_mut().matnodes.as_mut().unwrap().graph.bump = 1.0;
+    h.get_by_label("Aplicar a la selección").click();
+    h.run_steps(2);
+    let count = sp(&h).s.doc.nodes.values().filter(|n| n.class == "SurfaceAppearance").count();
+    assert_eq!(count, 2);
+    h.state_mut().s_undo(false);
+    h.state_mut().s_undo(false);
+    let count = sp(&h).s.doc.nodes.values().filter(|n| n.class == "SurfaceAppearance").count();
+    assert_eq!(count, 0, "two undos take both applications back");
+    // Without meshes chosen it says why.
+    h.state_mut().sp_mut().unwrap().sel.clear();
+    assert!(h.state_mut().apply_node_material(&creativity_texturing::graph::Graph::brick("x"), 32).is_none());
+}

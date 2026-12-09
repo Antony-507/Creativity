@@ -118,6 +118,8 @@ pub struct App {
     pub all_devices: bool,
     /// The prototype being presented, instead of the canvas.
     pub player: Option<creativity_ui_editor::prototype::Player>,
+    /// Node material editor, while open.
+    pub matnodes: Option<crate::matnodes::Editor>,
     /// A gap or padding being dragged on the canvas.
     pub spacing_drag: Option<crate::canvas::SpacingDrag>,
     pub show_fidelity: bool,
@@ -216,6 +218,7 @@ impl App {
             marquee: None,
             all_devices: false,
             player: None,
+            matnodes: None,
             spacing_drag: None,
             also_of: None,
             preset: 0,
@@ -1288,6 +1291,7 @@ impl App {
         crate::shell::recovery_modal(self, &ctx);
         crate::design::figma_dialog(self, &ctx);
         crate::spanel::windows(self, &ctx);
+        crate::matnodes::window(self, &ctx);
         crate::shell::palette(self, &ctx);
         self.draw_toasts(&ctx);
         // Keep polling bridge status and jobs.

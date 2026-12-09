@@ -78,7 +78,8 @@ pub fn scene_from_creativity(doc: &Document, ctx: &Ctx, roots: &[NodeId]) -> Cre
     CreativityScene { scene, camera, camera_from_document, parts }
 }
 
-fn to_camera(c: sr::Camera) -> Camera {
+/// The trace camera that sees what the viewport camera sees.
+pub fn to_camera(c: sr::Camera) -> Camera {
     let q = c.at.q;
     Camera { pos: v3(c.at.p), target: v3(c.at.p + q * Vec3::NEG_Z), up: v3(q * Vec3::Y), fov_y_deg: c.fov.clamp(1.0, 170.0) }
 }

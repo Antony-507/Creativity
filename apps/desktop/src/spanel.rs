@@ -74,11 +74,25 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                 if g.clicked() {
                     grid = !grid;
                 }
-                egui::ComboBox::from_id_salt("s-mode").width(92.0).selected_text(mode_name(sp.mode)).show_ui(ui, |ui| {
+                let shown = if sp.rendered { "Render" } else { mode_name(sp.mode) };
+                egui::ComboBox::from_id_salt("s-mode").width(92.0).selected_text(shown).show_ui(ui, |ui| {
                     for m in [Mode::Shaded, Mode::Wire, Mode::Uv, Mode::Normals] {
-                        ui.selectable_value(&mut sp.mode, m, mode_name(m));
+                        if ui.selectable_label(!sp.rendered && sp.mode == m, mode_name(m)).clicked() {
+                            sp.mode = m;
+                            sp.rendered = false;
+                        }
                     }
-                });
+                    ui.separator();
+                    if ui
+                        .selectable_label(sp.rendered, "Render")
+                        .on_hover_text("Trazado de rayos con la luz, el entorno y la lente del panel Efectos → Render por CPU; se afina mientras la vista está quieta")
+                        .clicked()
+                    {
+                        sp.rendered = true;
+                    }
+                })
+                .response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Modo de vista"));
                 ui.menu_button("Vista", |ui| {
                     let half = std::f32::consts::FRAC_PI_2;
                     for (name, yaw, pitch) in
@@ -154,6 +168,9 @@ pub fn ribbon(app: &mut App, ui: &mut Ui, has: bool) {
         }
         if ribbon_button(ui, "SurfaceAppearance", "Material", n > 0, false, "Texturas PBR para una malla").clicked() {
             app.s_insert("SurfaceAppearance");
+        }
+        if ribbon_button(ui, "SurfaceAppearance", "Por nodos", true, false, "Editor de materiales por nodos: ruido, celdas, ladrillos, mezclas y rampas que se hornean en texturas").clicked() {
+            app.open_node_material();
         }
         if ribbon_button(ui, "Render", "Cámara", true, false, "Imagen de la selección desde esta vista, para usarla en la interfaz").clicked() {
             app.s_insert("Render");

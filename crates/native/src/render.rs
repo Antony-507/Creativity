@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-pub use crate::convert::{scene_from_creativity, CreativityScene};
+pub use crate::convert::{scene_from_creativity, to_camera, CreativityScene};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct V3(pub f32, pub f32, pub f32);
