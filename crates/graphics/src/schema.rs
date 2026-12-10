@@ -63,7 +63,12 @@ pub(crate) const fn e(name: &'static str, label: &'static str, group: &'static s
 pub const FILLS: &[&str] = &["None", "Solid", "Linear", "Radial"];
 pub const BLENDS: &[&str] = &["Normal", "Multiply", "Screen", "Overlay", "Darken", "Lighten", "ColorDodge", "ColorBurn", "HardLight", "SoftLight", "Difference", "Add"];
 pub const OPS: &[&str] = &["Union", "Subtract", "Intersect", "Exclude"];
-pub const FORMATS: &[&str] = &["Png", "Jpeg", "Svg"];
+pub const FORMATS: &[&str] = &["Png", "Jpeg", "Svg", "Eps"];
+
+/// A vector output format (a file, not pixels an image can show).
+pub fn is_vector(format: &str) -> bool {
+    matches!(format, "Svg" | "Eps")
+}
 
 const T: &str = "Posición";
 const A: &str = "Apariencia";

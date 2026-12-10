@@ -109,7 +109,7 @@ const ACTIONS: &[(&str, Action)] = &[
     ("Nuevo gráfico: miniatura del juego", Action::Graphic("thumbnail")),
     ("Nuevo gráfico: calcomanía", Action::Graphic("decal")),
     ("Nuevo gráfico: banner", Action::Graphic("banner")),
-    ("Importar SVG", Action::Svg),
+    ("Importar SVG o EPS", Action::Svg),
     ("Mostrar los gráficos y sus salidas", Action::Graphics),
     ("Actualizar las imágenes que usan gráficos", Action::UpdateUses),
     ("Exportar todas las salidas del gráfico", Action::ExportGraphic),

@@ -8,7 +8,7 @@ use creativity_commands::Command;
 use creativity_core::{Color3, DocumentId, NodeId, Value};
 use creativity_document::{Design, Document, Node, Project};
 use creativity_graphics::kurbo::{BezPath, Point, Rect, Vec2};
-use creativity_graphics::{derive, geom, ops, presets, render, schema, svg};
+use creativity_graphics::{derive, eps, geom, ops, presets, render, schema, svg};
 use creativity_session::{EditSession, Recovery};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -313,20 +313,32 @@ impl App {
         if self.open.is_none() {
             return;
         }
-        let Some(file) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).pick_file() else {
+        let Some(file) = rfd::FileDialog::new().add_filter("SVG o EPS", &["svg", "eps", "epsf", "epsi"]).add_filter("SVG", &["svg"]).add_filter("EPS", &["eps", "epsf", "epsi"]).pick_file() else {
             return;
         };
-        match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| svg::import(&b)) {
+        self.import_vector_file(&file);
+    }
+
+    /// An SVG or an EPS (told apart by its content) as editable layers.
+    pub fn import_vector_file(&mut self, file: &std::path::Path) {
+        let bytes = match std::fs::read(file) {
+            Ok(b) => b,
+            Err(e) => return self.toast(format!("No se pudo leer {}: {e}", file.display()), true),
+        };
+        let kind = if eps::is_eps(&bytes) { "EPS" } else { "SVG" };
+        let read = if kind == "EPS" { eps::import(&bytes) } else { svg::import(&bytes) };
+        match read {
             Ok(i) => {
-                let name = file.file_stem().and_then(|s| s.to_str()).unwrap_or("SVG").to_string();
-                self.insert_svg(&name, &i);
+                let name = file.file_stem().and_then(|s| s.to_str()).unwrap_or(kind).to_string();
+                self.insert_vector(&name, &i, kind);
             }
-            Err(e) => self.toast(format!("No se pudo importar el SVG: {e}"), true),
+            Err(e) => self.toast(format!("No se pudo importar el {kind}: {e}"), true),
         }
     }
 
-    /// Into the open graphic as a new artboard, or as a new graphic.
-    pub fn insert_svg(&mut self, name: &str, i: &svg::Import) {
+    /// Into the open graphic as a new artboard, or as a new graphic; `kind`
+    /// names the source in messages.
+    pub fn insert_vector(&mut self, name: &str, i: &svg::Import, kind: &str) {
         if let Some(g) = self.g_mut() {
             let (id, c) = ops::insert_svg(&g.s.doc, name, i);
             g.sel = vec![id];
@@ -336,13 +348,13 @@ impl App {
             let mut d = Document::new_graphic(o.s.project.manifest.project_id.clone(), name);
             let (_, c) = ops::insert_svg(&d, name, i);
             if let Err(e) = c.apply(&mut d) {
-                self.toast(format!("No se pudo importar el SVG: {e}"), true);
+                self.toast(format!("No se pudo importar el {kind}: {e}"), true);
                 return;
             }
             self.add_graphic(d);
         }
         for l in &i.losses {
-            self.toast(format!("SVG: {l}"), false);
+            self.toast(format!("{kind}: {l}"), false);
         }
     }
 
@@ -597,6 +609,12 @@ impl App {
     /// A grown (or shrunk, if negative) copy of the selected shape.
     pub fn g_offset(&mut self, distance: f64) {
         self.g_op(|d, sel| ops::offset_path(d, sel.first().ok_or("selecciona una forma")?, distance).map(|(i, c)| (vec![i], c)));
+    }
+
+    /// Draws the selected shape's stroke with the library brush `id`.
+    pub fn g_brush(&mut self, id: &str) {
+        let Some(brush) = creativity_graphics::brush::by_id(id) else { return };
+        self.g_op(|d, sel| ops::apply_brush(d, sel.first().ok_or("selecciona una forma")?, &brush).map(|(i, c)| (vec![i], c)));
     }
 
     /// Traces the selected image into shapes of `colors` colours, placed over it.

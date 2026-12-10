@@ -1,8 +1,10 @@
 //! Graphic documents (plan §6): vector shapes, text, images, brush paint,
 //! linked outputs and atlases. No GUI toolkit here.
 
+pub mod brush;
 pub mod derive;
 pub mod editorial;
+pub mod eps;
 pub mod from_ui;
 pub mod geom;
 pub mod ops;

@@ -170,7 +170,7 @@ pub fn ribbon(app: &mut App, ui: &mut Ui, has: bool) {
                 }
             });
         }
-        if ribbon_button(ui, "import", "SVG", has, false, "Importar un SVG como capas editables").clicked() {
+        if ribbon_button(ui, "import", "SVG", has, false, "Importar un SVG o un EPS como capas editables").clicked() {
             app.import_svg_dialog();
         }
     });
@@ -269,6 +269,7 @@ pub fn ribbon(app: &mut App, ui: &mut Ui, has: bool) {
                 ui.add_enabled_ui(n == 1, |ui| {
                     ui.menu_button("Desplazar", |ui| offset_menu(app, ui)).response.on_hover_text("Una copia de la forma más grande o más pequeña");
                     ui.menu_button("Calcar", |ui| trace_menu(app, ui)).response.on_hover_text("La imagen elegida se convierte en formas vectoriales");
+                    ui.menu_button("Pinceles", |ui| brush_menu(app, ui)).response.on_hover_text("El trazo de la forma se dibuja con un pincel artístico");
                 });
             });
         });
@@ -501,6 +502,11 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
                     item(ui, true, l, &mut |a| a.g_offset(d));
                 }
             });
+            ui.menu_button("Pincel artístico", |ui| {
+                for b in creativity_graphics::brush::library() {
+                    item(ui, true, b.name, &mut |a| a.g_brush(b.id));
+                }
+            });
         }
         if many == 1 && n.class == "Image" {
             ui.menu_button("Calcar imagen", |ui| {
@@ -590,6 +596,7 @@ pub fn item_label(i: &str) -> &str {
         "Png" => "PNG",
         "Jpeg" => "JPEG",
         "Svg" => "SVG",
+        "Eps" => "EPS",
         "Left" => "Izquierda",
         "Center" => "Centro",
         "Right" => "Derecha",
@@ -921,7 +928,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
-        if ui.button("Importar SVG…").clicked() {
+        if ui.button("Importar SVG o EPS…").clicked() {
             app.import_svg_dialog();
         }
     });
@@ -1064,7 +1071,7 @@ fn one(app: &mut App, ui: &mut Ui, id: &DocumentId, ui_doc: &Document, tokens: &
         let Some(i) = info.get(&n.id) else { continue };
         if sheets.insert(i.file.clone().unwrap_or_else(|| n.id.to_string())) {
             total.0 += i.bytes;
-            total.1 += if schema::get(n, "Format") == "Svg" { 0 } else { i.size.0 as u64 * i.size.1 as u64 * 4 };
+            total.1 += if schema::is_vector(&schema::get(n, "Format")) { 0 } else { i.size.0 as u64 * i.size.1 as u64 * 4 };
         }
         output(app, ui, id, &doc, n, i, ui_doc, target);
     }
@@ -1088,7 +1095,7 @@ fn theme_icon(ui: &mut Ui, name: &str) {
 
 #[allow(clippy::too_many_arguments)]
 fn output(app: &mut App, ui: &mut Ui, id: &DocumentId, doc: &Document, n: &Node, i: &crate::graphic::Info, ui_doc: &Document, target: Option<&NodeId>) {
-    let usable = !(n.class == "Output" && schema::get(n, "Format") == "Svg");
+    let usable = !(n.class == "Output" && schema::is_vector(&schema::get(n, "Format")));
     let used: Vec<&Node> = ui_doc.nodes.values().filter(|c| c.meta.graphic.as_ref().is_some_and(|g| &g.document == id && g.output == n.id)).collect();
     let stale = used.iter().any(|c| c.meta.graphic.as_ref().is_some_and(|g| i.hash.as_ref().is_some_and(|h| *h != g.hash)));
     ui.horizontal(|ui| {
@@ -1381,6 +1388,31 @@ fn offset_menu(app: &mut App, ui: &mut Ui) {
     for (label, d) in OFFSETS {
         if ui.button(label).clicked() {
             app.g_offset(d);
+            ui.close();
+        }
+    }
+}
+
+/// The brush library by kind; a brush draws the selected shape's stroke.
+fn brush_menu(app: &mut App, ui: &mut Ui) {
+    use creativity_graphics::brush::{library, Kind};
+    let mut last = "";
+    for b in library() {
+        let kind = match b.kind {
+            Kind::Calligraphic { .. } => "Caligráficos",
+            Kind::Art { .. } => "De arte",
+            Kind::Scatter { .. } => "De dispersión",
+            Kind::Pattern { .. } => "De motivo",
+        };
+        if kind != last {
+            if !last.is_empty() {
+                ui.separator();
+            }
+            ui.label(RichText::new(kind).small().weak());
+            last = kind;
+        }
+        if ui.button(b.name).clicked() {
+            app.g_brush(b.id);
             ui.close();
         }
     }

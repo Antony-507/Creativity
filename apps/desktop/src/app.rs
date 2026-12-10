@@ -1468,7 +1468,7 @@ impl App {
                     ui.close();
                     self.import_model_dialog(None);
                 }
-                if ui.add_enabled(self.open.is_some(), egui::Button::new("Importar SVG…")).clicked() {
+                if ui.add_enabled(self.open.is_some(), egui::Button::new("Importar SVG o EPS…")).clicked() {
                     ui.close();
                     self.import_svg_dialog();
                 }

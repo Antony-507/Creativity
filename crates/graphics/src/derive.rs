@@ -105,7 +105,7 @@ pub fn atlases(doc: &Document) -> Vec<&Node> {
 
 /// Recipes an image can show: PNG and JPEG outputs, and atlas items.
 pub fn recipes(doc: &Document) -> Vec<&Node> {
-    doc.walk().into_iter().filter_map(|i| doc.nodes.get(&i)).filter(|n| (n.class == "Output" && get(n, "Format") != "Svg") || n.class == "AtlasItem").collect()
+    doc.walk().into_iter().filter_map(|i| doc.nodes.get(&i)).filter(|n| (n.class == "Output" && !crate::schema::is_vector(&get(n, "Format"))) || n.class == "AtlasItem").collect()
 }
 
 /// "Icono / 256" style label.
@@ -148,6 +148,7 @@ fn plan_output(doc: &Document, tokens: &Design, out: &Node, src: &Source) -> Res
     let ext = match format.as_str() {
         "Jpeg" => "jpg",
         "Svg" => "svg",
+        "Eps" => "eps",
         _ => "png",
     };
     let rel = format!("assets/derived/{}-{}-{}.{ext}", clean(&board.name), clean(&out.name), &hash[..12]);
@@ -158,6 +159,9 @@ fn encode(p: &Plan, format: &str, quality: u8, src: &Source) -> Result<(Vec<u8>,
     if format == "Svg" {
         let (s, l) = crate::svg::export(&p.resolved, &p.artboard, p.width, src)?;
         return Ok((s.into_bytes(), l));
+    }
+    if format == "Eps" {
+        return crate::eps::export(&p.resolved, &p.artboard, src);
     }
     let img = render::artboard(&p.resolved, &p.artboard, p.width, src)?;
     Ok((if format == "Jpeg" { render::jpeg(&img, quality)? } else { render::png(&img)? }, Vec::new()))

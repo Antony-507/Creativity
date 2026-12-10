@@ -95,17 +95,17 @@ impl App {
             return;
         }
         let name = self.selected.as_ref().and_then(|s| self.doc()?.get(s).map(|n| n.name.clone())).unwrap_or_else(|| "Selección".into());
-        let Some(path) = rfd::FileDialog::new().set_title("Exportar selección").set_file_name(format!("{name}.png")).add_filter("Imagen PNG (doble resolución)", &["png"]).add_filter("Vector SVG", &["svg"]).add_filter("Documento PDF", &["pdf"]).save_file() else {
+        let Some(path) = rfd::FileDialog::new().set_title("Exportar selección").set_file_name(format!("{name}.png")).add_filter("Imagen PNG (doble resolución)", &["png"]).add_filter("Vector SVG", &["svg"]).add_filter("Documento PDF", &["pdf"]).add_filter("Vector EPS", &["eps"]).save_file() else {
             return;
         };
         self.export_selection_to(&path);
     }
 
     /// The selection with everything inside it, alone on a transparent
-    /// background the size of its box: PNG at twice the size, SVG or PDF by
+    /// background the size of its box: PNG at twice the size, SVG, PDF or EPS by
     /// the file's extension.
     pub fn export_selection_to(&mut self, path: &std::path::Path) {
-        use creativity_graphics::{from_ui, pdf, render, svg};
+        use creativity_graphics::{eps, from_ui, pdf, render, svg};
         let ids = self.selection();
         let (Some(view), Some(o)) = (self.view(), self.open.as_ref()) else { return };
         let doc = view.drawn();
@@ -122,6 +122,7 @@ impl App {
         let out: Result<(Vec<u8>, Vec<String>), String> = match ext.as_str() {
             "svg" => svg::export(&g, &ab, b.w.round().max(1.0) as u32, &src).map(|(s, w)| (s.into_bytes(), w)),
             "pdf" => pdf::export(&g, &ab, &src),
+            "eps" => eps::export(&g, &ab, &src),
             _ => render::artboard(&g, &ab, width, &src).and_then(|i| render::png(&i)).map(|p| (p, Vec::new())),
         };
         match out.and_then(|(bytes, warnings)| std::fs::write(path, bytes).map(|_| warnings).map_err(|e| e.to_string())) {

@@ -988,6 +988,46 @@ pub fn place_trace(doc: &Document, id: &NodeId, size: (u32, u32), traced: &[crat
     Ok((gid, group_of("Calcar imagen", cmds)))
 }
 
+/// The shape's stroke drawn with an artistic brush: a group of filled Paths
+/// over the shape, which keeps its fill and loses its stroke. One undo step.
+pub fn apply_brush(doc: &Document, id: &NodeId, brush: &crate::brush::Brush) -> R<(NodeId, Command)> {
+    let n = doc.get(id).ok_or("selecciona una forma o un trazado")?;
+    if !is_shape(&n.class) {
+        return Err("selecciona una forma, un trazado o un texto".into());
+    }
+    let mut p = geom::outline(doc, n);
+    if p.is_empty() {
+        return Err("la forma está vacía".into());
+    }
+    let tf = geom::transform(doc, n);
+    p.apply_affine(tf);
+    // The stroke's thickness, scaled with the layer as on the canvas; 1 when it has none.
+    let thick = num(n, "Thickness");
+    let weight = if thick > 0.0 { thick } else { 1.0 } * tf.determinant().abs().sqrt();
+    let colour = if n.get("StrokeColor").is_some() { schema::color(n, "StrokeColor") } else { creativity_core::Color3::rgb8(20, 24, 34) };
+    let art = crate::brush::pieces(brush, &p, weight, colour);
+    if art.is_empty() {
+        return Err("el pincel no dibujó nada en este trazo".into());
+    }
+    let group = Node::new("Group", &format!("{} · {}", n.name, brush.name));
+    let gid = group.id.clone();
+    let at = doc.children_of(n.parent.as_ref()).iter().position(|c| c == id).map(|i| i + 1);
+    let mut cmds = vec![Command::CreateNode { node: group, parent: n.parent.clone(), index: at }];
+    if thick > 0.0 {
+        cmds.push(set(id, "Thickness", Value::Number(0.0)));
+    }
+    let alpha = num(n, "StrokeTransparency");
+    for (i, (piece, c)) in art.iter().enumerate() {
+        let mut shape = Node::new("Path", &format!("Pincel {}", i + 1)).prop("Fill", Value::enum_item("GfxFill", "Solid")).prop("Color", Value::Color3(*c));
+        if alpha > 0.0 {
+            shape = shape.prop("FillTransparency", Value::Number(alpha));
+        }
+        put_path(&mut shape, piece);
+        cmds.push(Command::CreateNode { node: shape, parent: Some(gid.clone()), index: None });
+    }
+    Ok((gid, group_of(&format!("Pincel {}", brush.name), cmds)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,6 +1096,34 @@ mod tests {
         let pos = |id: &NodeId| kids.iter().position(|k| k == id).unwrap();
         assert!(pos(&big) < pos(&e) && pos(&e) < pos(&small), "the halo goes under, the inset over");
         assert!(offset_path(&d, &e, -30.0).is_err(), "shrunk to nothing");
+    }
+
+    /// A brushed stroke lands over the shape where its stroke was, in its
+    /// colour, and undoes in one step.
+    #[test]
+    fn a_brush_draws_the_stroke_as_filled_art_over_the_shape() {
+        let (mut d, a, [r, _, _]) = scene();
+        run(&mut d, set(&r, "Thickness", Value::Number(2.0)));
+        run(&mut d, set(&r, "StrokeColor", Value::Color3(creativity_core::Color3::rgb8(0, 0, 200))));
+        let before = d.clone();
+        let mut h = History::default();
+        let (g, c) = apply_brush(&d, &r, &crate::brush::by_id("round3").unwrap()).unwrap();
+        h.execute(&mut d, c).unwrap();
+        assert_eq!(num(&d.nodes[&r], "Thickness"), 0.0, "the brush takes over the stroke");
+        let kids = d.children_of(Some(&a)).to_vec();
+        assert_eq!(kids.iter().position(|k| *k == g), kids.iter().position(|k| *k == r).map(|i| i + 1), "right over the shape");
+        let parts = &d.nodes[&g].children;
+        assert_eq!(parts.len(), 1);
+        let part = &d.nodes[&parts[0]];
+        assert_eq!(schema::color(part, "Color"), creativity_core::Color3::rgb8(0, 0, 200));
+        // The ring follows the turned rectangle: its box holds the shape's box, 3 × 2 wider each way.
+        let shape_box = geom::transform(&d, &d.nodes[&r]).transform_rect_bbox(geom::local_box(&d, &d.nodes[&r]));
+        let ring_box = geom::board_box(&d, &parts[0]);
+        assert!(ring_box.contains_rect(shape_box) && ring_box.width() < shape_box.width() + 7.0, "{ring_box:?} {shape_box:?}");
+        h.undo(&mut d).unwrap();
+        assert_eq!(d.nodes, before.nodes);
+        let empty = add(&mut d, Some(&a), Node::new("Group", "vacío"));
+        assert!(apply_brush(&d, &empty, &crate::brush::by_id("dots").unwrap()).is_err());
     }
 
     #[test]

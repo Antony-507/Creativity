@@ -1253,16 +1253,17 @@ fn egui_preset_name(h: &Harness<'_, App>) -> &'static str {
     crate::app::PRESETS[h.state().preset].0
 }
 
-/// The selection exports alone: PNG at twice its size, SVG and a vector PDF.
+/// The selection exports alone: PNG at twice its size, SVG, a vector PDF and
+/// a vector EPS, which imports back as editable layers.
 #[test]
-fn the_selection_exports_to_png_svg_and_pdf() {
+fn the_selection_exports_to_png_svg_pdf_and_eps() {
     let (mut h, d) = window();
     let btn = node(&h, "AbilityButton").id;
     h.state_mut().set_selection(vec![btn]);
     h.run_steps(2);
     let base = d.0.with_extension("export");
     std::fs::create_dir_all(&base).unwrap();
-    for ext in ["png", "svg", "pdf"] {
+    for ext in ["png", "svg", "pdf", "eps"] {
         h.state_mut().export_selection_to(&base.join(format!("boton.{ext}")));
     }
     let png = image::open(base.join("boton.png")).unwrap().to_rgba8();
@@ -1274,6 +1275,16 @@ fn the_selection_exports_to_png_svg_and_pdf() {
     let pdf = std::fs::read(base.join("boton.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-1.4") && pdf.ends_with(b"%%EOF\n"));
     assert!(h.state().toasts.last().is_some_and(|t| !t.error), "the last export went well");
+    let eps = std::fs::read(base.join("boton.eps")).unwrap();
+    assert!(eps.starts_with(b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 96 96\n"));
+    // Back in as a new graphic of editable paths.
+    let graphics = h.state().graphics.len();
+    h.state_mut().import_vector_file(&base.join("boton.eps"));
+    h.run_steps(2);
+    assert_eq!(h.state().graphics.len(), graphics + 1, "{:?}", h.state().toasts.last().map(|t| &t.text));
+    let g = h.state().graphics.last().unwrap();
+    assert!(g.s.doc.nodes.values().filter(|n| n.class == "Path").count() >= 1);
+    assert!(g.s.doc.nodes.values().any(|n| n.class == "Artboard" && n.name == "boton"));
     std::fs::remove_dir_all(&base).ok();
 }
 
@@ -1367,4 +1378,16 @@ fn a_picture_is_traced_and_a_shape_offset_from_the_ribbon() {
     let grown = &g.s.doc.nodes[&g.sel[0]];
     assert!(grown.name.ends_with("desplazado"));
     assert!(creativity_graphics::schema::vec2(grown, "Size").x > before + 1.0);
+    // Its outline drawn with the leaves brush: a group of leaves over it.
+    let grown_id = g.sel[0].clone();
+    h.get_by_label("Pinceles").click();
+    h.run_steps(2);
+    h.get_by_label("Hojas").click();
+    h.run_steps(2);
+    let g = h.state().g().unwrap();
+    let leaves = &g.s.doc.nodes[&g.sel[0]];
+    assert_eq!(leaves.class, "Group", "{:?}", h.state().toasts.last().map(|t| &t.text));
+    assert!(leaves.name.ends_with("· Hojas"));
+    assert!(leaves.children.len() >= 10, "{} pieces", leaves.children.len());
+    assert_ne!(g.sel[0], grown_id);
 }

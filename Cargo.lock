@@ -1154,6 +1154,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "creativity-eps"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+ "miniz_oxide 0.8.9",
+ "skrifa",
+ "weezl",
+]
+
+[[package]]
 name = "creativity-graphics"
 version = "0.1.0"
 dependencies = [
@@ -1162,6 +1172,7 @@ dependencies = [
  "creativity-commands",
  "creativity-core",
  "creativity-document",
+ "creativity-eps",
  "creativity-roblox",
  "creativity-session",
  "creativity-sync",

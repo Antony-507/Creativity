@@ -38,3 +38,76 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## craft-libs (EPS)
+
+- Origen: https://github.com/storytold/craft-libs, commit `4844c8b633ae6627ce387f26ab9c925c1c7ad17d`.
+- Copyright (c) 2026 ArtCraft Team and the craft-libs contributors.
+- Licencia: MIT o Apache 2.0, a elección. Se usa bajo la licencia MIT, cuyo texto se reproduce abajo.
+
+| En Creativity | Adaptado de | Qué se adaptó |
+|---|---|---|
+| `crates/eps/src/container/` | `crates/eps/src/` (craft-eps) | El contenedor EPS: cabecera binaria DOS, comentarios DSC y cajas, vista previa EPSI, ASCII85, flujos de Illustrator. Sin la función opcional `paths` ni sus pruebas con proptest. |
+| `crates/eps/src/read/` | `crates/ps/src/read/` (craft-ps) | El intérprete de PostScript: lenguaje, trazados, pintura, recortes, colores (también Separation, DeviceN e Indexed), imágenes con sus filtros, sombreados, motivos y fuentes Type 1, Type 3, Type 42 y CFF. **Su salida a PDF (`pdf.rs`) no se copió**: `read/out.rs` es nuevo y guarda lo pintado como formas. |
+| `crates/eps/src/write.rs` | `crates/ps/src/write.rs` (craft-ps) | Primitivas para escribir PostScript (números, cadenas, trazados, imágenes). La compresión usa miniz_oxide en lugar de flate2. |
+
+La conversión a capas de Creativity (`crates/graphics/src/eps.rs`) y la exportación de mesas a EPS se escribieron para Creativity.
+
+```
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## VectorCraft (pinceles)
+
+- Origen: https://github.com/storytold/vectorcraft, commit `f67be4cdf6a581e10159fd9bfc92282750e2544b`.
+- Copyright (c) 2026 ArtCraft Team and the VectorCraft contributors.
+- Licencia: MIT o Apache 2.0, a elección. Se usa bajo la licencia MIT, cuyo texto se reproduce abajo.
+
+| En Creativity | Adaptado de | Qué se adaptó |
+|---|---|---|
+| `crates/graphics/src/brush/track.rs` | `crates/brush/src/track.rs` | Recorrido de un trazado por longitud de arco, con tangentes suaves y esquinas; números pseudoaleatorios con semilla del trazado. Con kurbo en lugar de craft-geom. |
+| `crates/graphics/src/brush/mod.rs` | `crates/brush/src/calli.rs`, `warp.rs`, `defaults.rs` | La plumilla elíptica que barre el trazado, el reparto a lo largo del trazado con guías, la colocación de copias dispersas y los dibujos de la biblioteca (gota afilada, carboncillo, flecha, hojas, confeti, cadena, puntadas, rombos). Con arte de (trazado, color) en lugar de sus tipos de documento; los pinceles de cerdas, la presión del lápiz y las esquinas de los motivos no se adaptaron. |
+
+```
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the VectorCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

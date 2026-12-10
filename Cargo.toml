@@ -28,6 +28,7 @@ members = [
     "crates/native",
     "crates/particles",
     "crates/texturing",
+    "crates/eps",
     "integrations/roblox-plugin",
 ]
 
@@ -72,6 +73,7 @@ creativity-webui = { path = "crates/webui" }
 creativity-native = { path = "crates/native" }
 creativity-particles = { path = "crates/particles" }
 creativity-texturing = { path = "crates/texturing" }
+creativity-eps = { path = "crates/eps" }
 creativity-plugin = { path = "integrations/roblox-plugin" }
 
 [profile.dev.package."*"]

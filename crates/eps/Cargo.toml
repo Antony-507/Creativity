@@ -1,0 +1,12 @@
+[package]
+name = "creativity-eps"
+description = "EPS for Creativity: reads an EPS by running its PostScript and keeps what it paints as shapes, and writes vector EPS. Adapted from craft-eps and craft-ps (craft-libs), without the PDF output."
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+kurbo = "0.13"
+miniz_oxide = "0.8"
+weezl = "0.1"
+skrifa = "0.49"
