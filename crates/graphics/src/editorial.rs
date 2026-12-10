@@ -5,7 +5,7 @@ use crate::schema::{e, p, r, Class, Def, Prop, BLENDS};
 use crate::temporal::{DIRECTIONS, EASES};
 
 pub const LANES: &[&str] = &["Video", "Audio"];
-pub const TRANSITIONS: &[&str] = &["None", "Dissolve", "FadeBlack", "FadeWhite", "WipeLeft", "WipeRight", "SlideLeft", "SlideRight"];
+pub const TRANSITIONS: &[&str] = &["None", "Dissolve", "FadeBlack", "FadeWhite", "WipeLeft", "WipeRight", "SlideLeft", "SlideRight", "WipeUp", "WipeDown", "SlideUp", "SlideDown", "Split", "Zoom"];
 pub const FITS: &[&str] = &["Contain", "Cover", "Stretch", "Original"];
 pub const PROPS: &[&str] = &["Position", "Scale", "Rotation", "Opacity", "Volume"];
 pub const MARKERS: &[&str] = &["Edit", "Game"];

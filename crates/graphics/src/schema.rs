@@ -66,7 +66,10 @@ pub const OPS: &[&str] = &["Union", "Subtract", "Intersect", "Exclude"];
 pub const FORMATS: &[&str] = &["Png", "Jpeg", "Svg", "Eps"];
 
 /// The photo development controls of images and adjustment layers.
-pub const DEVELOP: [&str; 10] = ["Exposure", "Temperature", "Tint", "Highlights", "Shadows", "Vibrance", "LevelBlack", "LevelWhite", "Gamma", "Vignette"];
+pub const DEVELOP: &[&str] = &["Exposure", "Temperature", "Tint", "Highlights", "Shadows", "Vibrance", "LevelBlack", "LevelWhite", "Gamma", "Vignette", "CurveShadows", "CurveDarks", "CurveLights", "CurveHighlights", "MixRedHue", "MixOrangeHue", "MixYellowHue", "MixGreenHue", "MixAquaHue", "MixBlueHue", "MixPurpleHue", "MixMagentaHue", "MixRedSat", "MixOrangeSat", "MixYellowSat", "MixGreenSat", "MixAquaSat", "MixBlueSat", "MixPurpleSat", "MixMagentaSat", "MixRedLum", "MixOrangeLum", "MixYellowLum", "MixGreenLum", "MixAquaLum", "MixBlueLum", "MixPurpleLum", "MixMagentaLum", "Lut", "LutAmount"];
+
+/// The colour mixer's bands, in order.
+pub const MIX_BANDS: [&str; 8] = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"];
 
 /// A vector output format (a file, not pixels an image can show).
 pub fn is_vector(format: &str) -> bool {
@@ -134,6 +137,36 @@ const ADJUST: &[Prop] = &[
     r("LevelWhite", "Punto blanco", "Revelado", 1.0, 0.0, 1.0),
     r("Gamma", "Gamma", "Revelado", 1.0, 0.1, 5.0),
     r("Vignette", "Viñeta", "Revelado", 0.0, -1.0, 1.0),
+    r("CurveShadows", "Sombras", "Curva", 0.0, -100.0, 100.0),
+    r("CurveDarks", "Oscuros", "Curva", 0.0, -100.0, 100.0),
+    r("CurveLights", "Claros", "Curva", 0.0, -100.0, 100.0),
+    r("CurveHighlights", "Luces", "Curva", 0.0, -100.0, 100.0),
+    r("MixRedHue", "Rojo: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixOrangeHue", "Naranja: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixYellowHue", "Amarillo: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixGreenHue", "Verde: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixAquaHue", "Aguamarina: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixBlueHue", "Azul: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixPurpleHue", "Morado: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixMagentaHue", "Magenta: tono", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixRedSat", "Rojo: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixOrangeSat", "Naranja: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixYellowSat", "Amarillo: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixGreenSat", "Verde: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixAquaSat", "Aguamarina: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixBlueSat", "Azul: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixPurpleSat", "Morado: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixMagentaSat", "Magenta: saturación", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixRedLum", "Rojo: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixOrangeLum", "Naranja: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixYellowLum", "Amarillo: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixGreenLum", "Verde: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixAquaLum", "Aguamarina: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixBlueLum", "Azul: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixPurpleLum", "Morado: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    r("MixMagentaLum", "Magenta: luminancia", "Color por tonos", 0.0, -100.0, 100.0),
+    p("Lut", "Archivo LUT", "LUT", Def::S("")),
+    r("LutAmount", "Cantidad", "LUT", 1.0, 0.0, 1.0),
 ];
 const BOOLEAN: &[Prop] = &[e("Op", "Operación", D, "Union", "GfxOp", OPS)];
 const STROKE: &[Prop] = &[

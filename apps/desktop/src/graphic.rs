@@ -626,6 +626,56 @@ impl App {
         });
     }
 
+    /// Asks for a `.cube` LUT for the selected image or adjustment.
+    pub fn g_load_lut_dialog(&mut self) {
+        let Some(file) = rfd::FileDialog::new().add_filter("LUT de color", &["cube"]).pick_file() else {
+            return;
+        };
+        self.g_load_lut(&file);
+    }
+
+    /// Copies a `.cube` LUT into the project (`assets/luts/`, with its
+    /// fingerprint in the name) and gives it to the selected image or
+    /// adjustment, at full strength.
+    pub fn g_load_lut(&mut self, file: &std::path::Path) {
+        let Some(o) = &self.open else { return };
+        let project = o.s.project.clone();
+        let read = std::fs::read(file).map_err(|e| e.to_string()).and_then(|b| {
+            if b.len() > 64_000_000 {
+                return Err("la LUT supera 64 MB".into());
+            }
+            let text = String::from_utf8(b.clone()).map_err(|_| "no es un archivo de texto".to_string())?;
+            let lut = creativity_graphics::develop::Lut3d::parse_cube(&text)?;
+            let stem: String = file.file_stem().and_then(|s| s.to_str()).unwrap_or("lut").chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(40).collect();
+            let rel = format!("assets/luts/{stem}-{}.cube", &creativity_assets::sha256_hex(&b)[..10]);
+            let path = project.resolve(&rel).map_err(|e| e.to_string())?;
+            if !path.exists() {
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(&path, &b).map_err(|e| e.to_string())?;
+            }
+            Ok((rel, lut))
+        });
+        let (rel, lut) = match read {
+            Ok(r) => r,
+            Err(e) => return self.toast(format!("No se pudo cargar la LUT: {e}"), true),
+        };
+        self.images.insert_lut(&rel, lut);
+        self.g_op(|d, sel| {
+            let id = sel.first().filter(|i| d.get(i).is_some_and(|n| matches!(n.class.as_str(), "Image" | "Adjust"))).ok_or("selecciona una imagen o un ajuste")?;
+            Ok((vec![id.clone()], ops::set_many(id, "Cargar LUT", &[("Lut", Some(creativity_core::Value::String(rel.clone()))), ("LutAmount", None)])))
+        });
+    }
+
+    /// Takes the selected layer's LUT away.
+    pub fn g_clear_lut(&mut self) {
+        self.g_op(|_, sel| {
+            let id = sel.first().ok_or("selecciona una imagen o un ajuste")?;
+            Ok((vec![id.clone()], ops::set_many(id, "Quitar LUT", &[("Lut", None), ("LutAmount", None)])))
+        });
+    }
+
     /// Takes the selected layer's photo development back to none.
     pub fn g_reset_develop(&mut self) {
         self.g_op(|_, sel| {

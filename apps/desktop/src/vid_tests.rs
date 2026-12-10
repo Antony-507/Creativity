@@ -214,6 +214,51 @@ fn the_timeline_moves_trims_fades_and_splits_with_one_undo_step_each() {
     assert_eq!((back.len(), back[0].duration, back[0].offset), (1, 2 * SEC, 0));
 }
 
+fn drag_with(h: &mut H, m: Modifiers, from: Pos2, by: Vec2) {
+    h.event(Event::ModifiersChanged(m));
+    drag(h, from, by);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(1);
+}
+
+/// Alt+Mayús slips an item or rolls a cut, with its sound; the menu does it
+/// frame by frame.
+#[test]
+fn slip_and_roll_keep_the_cut_or_the_place() {
+    let (mut h, _d, _) = start();
+    at(&mut h, 1.0);
+    press(&mut h, Key::S, Modifiers::NONE);
+    let parts = items(&h, What::Video);
+    let g = Geo::new(vid(&h).time_area, vid(&h));
+    let px = g.x(SEC) - g.x(0);
+    let alt_shift = Modifiers { alt: true, shift: true, ..Modifiers::NONE };
+    // Dragged right, the second part shows earlier material, in place.
+    let c = rect(&h, &parts[1].id).center();
+    drag_with(&mut h, alt_shift, c, Vec2::new(px * 0.3, 0.0));
+    let slipped = items(&h, What::Video)[1].clone();
+    assert_eq!(slipped.start, SEC, "it does not move");
+    assert!((time::seconds(slipped.offset) - 0.7).abs() < 0.07, "{}", time::seconds(slipped.offset));
+    assert_eq!(items(&h, What::Audio)[1].offset, slipped.offset, "its sound slips with it");
+    undo(&mut h);
+    assert_eq!(items(&h, What::Video)[1].offset, SEC);
+    // Its cut, pulled left: one shrinks as much as the other grows.
+    let r = rect(&h, &parts[0].id);
+    drag_with(&mut h, alt_shift, Pos2::new(r.right() - 2.0, r.center().y), Vec2::new(-px * 0.3, 0.0));
+    let v = items(&h, What::Video);
+    assert_eq!(v[0].end(), v[1].start);
+    assert!((time::seconds(v[1].start) - 0.7).abs() < 0.07, "{}", time::seconds(v[1].start));
+    assert_eq!((v[1].offset, v[1].end()), (v[1].start, 2 * SEC), "the picture stays where it was");
+    assert_eq!(items(&h, What::Audio)[1].start, v[1].start);
+    undo(&mut h);
+    // One frame from the menu's fine adjustment.
+    let c = rect(&h, &parts[1].id).center();
+    click(&mut h, c);
+    h.state_mut().v_fine(vtime::Fine::Slip, -1);
+    h.run_steps(2);
+    assert_eq!(items(&h, What::Video)[1].offset, SEC - R30.at(1));
+    assert!(vid(&h).s.doc.nodes.contains_key(&parts[1].id));
+}
+
 #[test]
 fn escape_and_refused_drags_change_nothing() {
     let (mut h, _d, _) = start();

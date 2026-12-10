@@ -446,6 +446,21 @@ impl App {
         });
     }
 
+    /// Slip, slide or roll the selected item by whole frames.
+    pub fn v_fine(&mut self, fine: crate::vtime::Fine, frames: i64) {
+        use crate::vtime::Fine;
+        self.v_edit(|d, v| {
+            let s = Sequence::read(d)?;
+            let id = v.items().into_iter().next().ok_or("elige un elemento de la línea de tiempo")?;
+            let by = s.rate.at(frames.abs()) * frames.signum();
+            match fine {
+                Fine::Slip => ops::slip(d, &id, by),
+                Fine::Slide => ops::slide(d, &id, by),
+                Fine::Roll => ops::roll(d, &id, by),
+            }
+        });
+    }
+
     pub fn v_delete(&mut self, ripple: bool) {
         let Some(v) = self.vd() else { return };
         if !v.sel.is_empty() {

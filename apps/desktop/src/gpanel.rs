@@ -666,7 +666,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                 if props.is_empty() {
                     continue;
                 }
-                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("g", gr)).default_open(gr != "Efectos" && gr != "Revelado").show_unindented(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("g", gr)).default_open(!matches!(gr, "Efectos" | "Revelado" | "Curva" | "Color por tonos" | "LUT")).show_unindented(ui, |ui| {
                     for p in props {
                         property(app, ui, &doc, &raw, &sel, &node, p, &tokens, state.as_deref());
                     }
@@ -682,6 +682,13 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     if node.class == "Image" && ui.button("Niveles automáticos").on_hover_text("Estira los tonos de la foto a toda la gama").clicked() {
                         app.g_auto_levels();
+                    }
+                    if ui.button("Cargar LUT…").on_hover_text("Un aspecto de color de un archivo .cube").clicked() {
+                        app.g_load_lut_dialog();
+                    }
+                    let lut = schema::get(&node, "Lut");
+                    if !lut.is_empty() && ui.button("Quitar LUT").on_hover_text(lut.as_str()).clicked() {
+                        app.g_clear_lut();
                     }
                     let developed = schema::DEVELOP.iter().any(|k| node.get(k).is_some());
                     if ui.add_enabled(developed, egui::Button::new("Restablecer revelado")).clicked() {
@@ -701,7 +708,8 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
 fn hidden_prop(n: &Node, p: &str) -> bool {
     let fill = schema::get(n, "Fill");
     match p {
-        "D" | "Natural" | "Clip" | "Curve" => true,
+        "D" | "Natural" | "Clip" | "Curve" | "Lut" => true,
+        "LutAmount" => schema::get(n, "Lut").is_empty(),
         "Color" if n.class != "Stroke" => fill == "None",
         "FillTransparency" => fill == "None",
         "Color2" | "FillTransparency2" => !matches!(fill.as_str(), "Linear" | "Radial"),

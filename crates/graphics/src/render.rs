@@ -22,7 +22,7 @@ const MAX_PIXELS: u64 = 64_000_000;
 /// Decoded project images.
 // ponytail: never evicted; add a size limit if projects hold hundreds of photos.
 #[derive(Default)]
-pub struct Images(Mutex<HashMap<String, Option<Arc<RgbaImage>>>>);
+pub struct Images(Mutex<HashMap<String, Option<Arc<RgbaImage>>>>, Mutex<HashMap<String, Option<Arc<crate::develop::Lut3d>>>>);
 
 impl Images {
     pub fn get(&self, project: Option<&Project>, rel: &str) -> Option<Arc<RgbaImage>> {
@@ -39,6 +39,20 @@ impl Images {
     }
     pub fn insert(&self, rel: &str, img: RgbaImage) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), Some(Arc::new(img)));
+    }
+    /// A project `.cube` LUT, read once (None when missing or not valid).
+    pub fn lut(&self, project: Option<&Project>, rel: &str) -> Option<Arc<crate::develop::Lut3d>> {
+        let mut m = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(l) = m.get(rel) {
+            return l.clone();
+        }
+        let text = project.and_then(|p| p.resolve(rel).ok()).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 64_000_000)).and_then(|p| std::fs::read_to_string(p).ok());
+        let lut = text.and_then(|t| crate::develop::Lut3d::parse_cube(&t).ok()).map(Arc::new);
+        m.insert(rel.to_string(), lut.clone());
+        lut
+    }
+    pub fn insert_lut(&self, rel: &str, lut: crate::develop::Lut3d) {
+        self.1.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), Some(Arc::new(lut)));
     }
 }
 
@@ -172,7 +186,7 @@ impl Renderer<'_> {
                 if n.class == "Adjust" {
                     self.masked(&mut sub, &nodes[from..i], tf);
                     let mut p = sub.pixmap();
-                    adjust_pixmap(&mut p, &Adjust::of(n));
+                    adjust_pixmap(&mut p, &Adjust::of_in(n, self.src));
                     sub = Canvas::new(c.w, c.h);
                     sub.blit(p);
                     from = i + 1;
@@ -328,7 +342,7 @@ impl Renderer<'_> {
         let ratio = (cw / (rect.width() * k).max(1.0)).min(ch / (rect.height() * k).max(1.0));
         let shrink = if ratio > 1.5 { ratio } else { 1.0 };
         let mut px = if shrink > 1.0 { image::imageops::thumbnail(&*img, ((iw / shrink).round() as u32).max(1), ((ih / shrink).round() as u32).max(1)) } else { (*img).clone() };
-        let adj = Adjust::of(n);
+        let adj = Adjust::of_in(n, self.src);
         if !adj.is_none() {
             // The vignette darkens towards the corners of the part shown.
             let (k, kx, ky) = (px.width() as f32 / iw as f32, x0 as f32, y0 as f32);
@@ -464,6 +478,12 @@ pub struct Adjust {
     white: f32,
     gamma: f32,
     vignette: f32,
+    curve: Option<crate::develop::ParametricCurve>,
+    mixer: crate::develop::Mixer,
+    /// The LUT and how much of it shows; `lut_named` when one is set at all
+    /// (even if its file could not be read).
+    lut: Option<(Arc<crate::develop::Lut3d>, f32)>,
+    lut_named: bool,
 }
 
 fn to_linear(v: f32) -> f32 {
@@ -506,15 +526,36 @@ impl Adjust {
             white: or("LevelWhite", 1.0),
             gamma: or("Gamma", 1.0),
             vignette: num(n, "Vignette") as f32,
+            curve: {
+                let amounts = ["CurveShadows", "CurveDarks", "CurveLights", "CurveHighlights"].map(|k| num(n, k));
+                amounts.iter().any(|a| *a != 0.0).then(|| crate::develop::ParametricCurve::new(amounts, [0.25, 0.5, 0.75]))
+            },
+            mixer: {
+                let band = |kind: &str| crate::schema::MIX_BANDS.map(|b| num(n, &format!("Mix{b}{kind}")) as f32);
+                crate::develop::Mixer { hue: band("Hue"), sat: band("Sat"), lum: band("Lum") }
+            },
+            lut: None,
+            lut_named: !get(n, "Lut").is_empty(),
         }
     }
 
+    /// With its LUT read from the project.
+    pub fn of_in(n: &Node, src: &Source) -> Self {
+        let mut a = Self::of(n);
+        let rel = get(n, "Lut");
+        if !rel.is_empty() {
+            let amount = if n.get("LutAmount").is_some() { num(n, "LutAmount") } else { 1.0 } as f32;
+            a.lut = src.images.lut(src.project, &rel).filter(|_| amount > 0.0).map(|l| (l, amount.clamp(0.0, 1.0)));
+        }
+        a
+    }
+
     fn develops(&self) -> bool {
-        self.exposure != 0.0 || self.temperature != 0.0 || self.tint != 0.0 || self.vibrance != 0.0 || self.highlights != 0.0 || self.shadows != 0.0 || self.black != 0.0 || self.white != 1.0 || self.gamma != 1.0
+        self.exposure != 0.0 || self.temperature != 0.0 || self.tint != 0.0 || self.vibrance != 0.0 || self.highlights != 0.0 || self.shadows != 0.0 || self.black != 0.0 || self.white != 1.0 || self.gamma != 1.0 || self.curve.is_some() || !self.mixer.is_neutral() || self.lut.is_some()
     }
 
     pub fn is_none(&self) -> bool {
-        self.brightness == 0.0 && self.contrast == 0.0 && self.saturation == 0.0 && self.hue[1] == 0.0 && self.hue[0] > 0.0 && !self.develops() && self.vignette == 0.0
+        self.brightness == 0.0 && self.contrast == 0.0 && self.saturation == 0.0 && self.hue[1] == 0.0 && self.hue[0] > 0.0 && !self.develops() && self.vignette == 0.0 && !self.lut_named
     }
 
     /// Does it darken or lighten by place (and so needs [`Adjust::apply_at`])?
@@ -566,6 +607,16 @@ impl Adjust {
             let k = 1.0 + self.vibrance * (1.0 - (hi - lo)).clamp(0.0, 1.0);
             let l = luma(c);
             c = c.map(|v| (l + (v - l) * k).clamp(0.0, 1.0));
+        }
+        if let Some(curve) = &self.curve {
+            c = c.map(|v| curve.at(v));
+        }
+        if !self.mixer.is_neutral() {
+            c = self.mixer.apply(c.map(to_linear)).map(|v| to_srgb(v.clamp(0.0, 1.0)));
+        }
+        if let Some((lut, amount)) = &self.lut {
+            let o = lut.apply(c);
+            c = [0, 1, 2].map(|i| (c[i] + (o[i] - c[i]) * amount).clamp(0.0, 1.0));
         }
         c
     }
@@ -817,6 +868,48 @@ pub(crate) mod tests {
         let (lo, hi) = auto_levels(&img).unwrap();
         assert!((lo * 255.0 - 60.0).abs() <= 1.5 && (hi * 255.0 - 159.0).abs() <= 1.5, "{} {}", lo * 255.0, hi * 255.0);
         assert!(auto_levels(&RgbaImage::new(4, 4)).is_none());
+    }
+
+    /// Curve, colour mixer and LUT reach the drawn pixels, in that order.
+    #[test]
+    fn a_photo_takes_its_curve_mixer_and_lut() {
+        let images = Images::default();
+        images.insert("p.png", RgbaImage::from_fn(20, 10, |x, _| image::Rgba(if x < 10 { [150, 150, 150, 255] } else { [20, 40, 220, 255] })));
+        let mut cube = String::from("LUT_3D_SIZE 2
+");
+        for b in 0..2 {
+            for g in 0..2 {
+                for r in 0..2 {
+                    cube.push_str(&format!("{} {} {}
+", 1 - r, 1 - g, 1 - b));
+                }
+            }
+        }
+        images.insert_lut("assets/luts/negativo.cube", crate::develop::Lut3d::parse_cube(&cube).unwrap());
+        let shot = |props: &[(&str, Value)]| {
+            let (mut d, a) = board(20.0, 10.0);
+            let mut n = Node::new("Image", "p").prop("Size", vec(20.0, 10.0));
+            for (k, v) in props {
+                n = n.prop(k, v.clone());
+            }
+            n.meta.local_image = Some("p.png".into());
+            add(&mut d, Some(&a), n);
+            artboard(&d, &a, 20, &Source { project: None, images: &images }).unwrap()
+        };
+        let plain = shot(&[]);
+        let lights = shot(&[("CurveLights", Value::Number(100.0))]);
+        assert!(lights.get_pixel(3, 5).0[0] > plain.get_pixel(3, 5).0[0] + 15, "the curve lifts the light grey");
+        let grey_blue = shot(&[("MixBlueSat", Value::Number(-100.0))]);
+        let [r, g, b, _] = grey_blue.get_pixel(15, 5).0;
+        assert!(b.abs_diff(r) < 30 && b.abs_diff(g) < 30, "blue turns grey: {r} {g} {b}");
+        assert_eq!(grey_blue.get_pixel(3, 5).0, plain.get_pixel(3, 5).0, "grey is left alone");
+        let neg = shot(&[("Lut", Value::String("assets/luts/negativo.cube".into()))]);
+        assert!(neg.get_pixel(3, 5).0[0].abs_diff(255 - 150) <= 2, "{:?}", neg.get_pixel(3, 5));
+        let half = shot(&[("Lut", Value::String("assets/luts/negativo.cube".into())), ("LutAmount", Value::Number(0.5))]);
+        assert!(half.get_pixel(3, 5).0[0].abs_diff(128) <= 3, "{:?}", half.get_pixel(3, 5));
+        // A LUT that cannot be read leaves the picture as it is.
+        let missing = shot(&[("Lut", Value::String("assets/luts/no.cube".into()))]);
+        assert_eq!(missing.get_pixel(3, 5).0, plain.get_pixel(3, 5).0);
     }
 
     #[test]

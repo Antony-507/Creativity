@@ -1415,6 +1415,32 @@ fn a_photo_gets_automatic_levels_and_its_development_reset() {
     assert!((lo * 255.0 - 80.0).abs() < 2.0 && (hi * 255.0 - 143.0).abs() < 2.0, "{lo} {hi} {:?}", h.state().toasts.last().map(|t| &t.text));
     h.state_mut().g_exec(creativity_graphics::ops::set(&img, "Exposure", creativity_core::Value::Number(1.0)));
     h.run_steps(2);
+    // A .cube LUT from outside the project is copied in and applied.
+    let dir = root.with_extension("luts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let outside = dir.join("negativo.cube");
+    let mut cube = String::from("TITLE \"Negativo\"
+LUT_3D_SIZE 2
+");
+    for b in 0..2 {
+        for g in 0..2 {
+            for r in 0..2 {
+                cube.push_str(&format!("{} {} {}
+", 1 - r, 1 - g, 1 - b));
+            }
+        }
+    }
+    std::fs::write(&outside, cube).unwrap();
+    h.state_mut().g_load_lut(&outside);
+    h.run_steps(2);
+    let lut = creativity_graphics::schema::get(&h.state().g().unwrap().s.doc.nodes[&img], "Lut");
+    assert!(lut.starts_with("assets/luts/negativo-") && root.join(&lut).exists(), "{lut:?} {:?}", h.state().toasts.last().map(|t| &t.text));
+    std::fs::remove_dir_all(&dir).ok();
+    h.get_by_label("Quitar LUT").click_accesskit();
+    h.run_steps(2);
+    assert!(creativity_graphics::schema::get(&h.state().g().unwrap().s.doc.nodes[&img], "Lut").is_empty());
+    h.state_mut().g_undo(false);
+    h.run_steps(2);
     h.get_by_label("Restablecer revelado").click_accesskit();
     h.run_steps(2);
     let n = &h.state().g().unwrap().s.doc.nodes[&img];
@@ -1423,5 +1449,5 @@ fn a_photo_gets_automatic_levels_and_its_development_reset() {
     h.state_mut().g_undo(false);
     h.run_steps(2);
     let n = &h.state().g().unwrap().s.doc.nodes[&img];
-    assert!(n.get("Exposure").is_some() && n.get("LevelBlack").is_some());
+    assert!(n.get("Exposure").is_some() && n.get("LevelBlack").is_some() && n.get("Lut").is_some());
 }

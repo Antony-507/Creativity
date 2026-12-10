@@ -73,6 +73,12 @@ pub enum Drag {
     Scrub,
     Move { ids: Vec<NodeId>, from: Ticks, start: Ticks, row: usize, at: Pos2 },
     Trim { id: NodeId, edge: Edge },
+    /// Alt+Mayús on an item: show another part of its source.
+    Slip { id: NodeId, from: Ticks },
+    /// Alt+Ctrl on an item: move it between its neighbours.
+    Slide { id: NodeId, from: Ticks },
+    /// Alt+Mayús on a cut: move it; `id` is the item before it.
+    Roll { id: NodeId, from: Ticks },
     Fade { id: NodeId, edge: Edge },
     Keys { ids: Vec<NodeId>, from: Ticks },
     Marker { id: NodeId },
@@ -494,6 +500,10 @@ fn change(g: &Geo, s: &Sequence, v: &Vid, d: &Drag, p: Pos2, free: bool, other: 
             let skip = s.linked(std::slice::from_ref(id));
             ops::trim(doc, id, *edge, grid(snapped(g, s, v, &skip, g.t(p.x).max(0), free)), v.ripple != other)
         }
+        // Dragging right shows earlier material, as if the source slid along.
+        Drag::Slip { id, from } => ops::slip(doc, id, -s.rate.snap(g.t(p.x) - from)),
+        Drag::Slide { id, from } => ops::slide(doc, id, s.rate.snap(g.t(p.x) - from)),
+        Drag::Roll { id, from } => ops::roll(doc, id, s.rate.snap(g.t(p.x) - from)),
         Drag::Fade { id, edge } => {
             let i = s.item(id)?.1;
             let (prop, long, left) = if *edge == Edge::Start { ("FadeIn", g.t(p.x) - i.start, i.fade_out) } else { ("FadeOut", i.end() - g.t(p.x), i.fade_in) };
@@ -536,7 +546,8 @@ fn interact(app: &mut App, ui: &Ui, resp: &egui::Response, g: &Geo, b: &Shown) {
     }
     let pressed = ui.input(|i| i.pointer.button_pressed(PointerButton::Primary));
     if pressed && resp.contains_pointer() && resp.is_pointer_button_down_on() && p.x >= g.left() && !dragging {
-        press(app, g, &b.seq, p, ctrl || shift);
+        let way = if !alt { Way::Plain } else if shift { Way::Slip } else if ctrl { Way::Slide } else { Way::Plain };
+        press(app, g, &b.seq, p, way == Way::Plain && (ctrl || shift), way);
         return;
     }
     let Some(d) = app.vd().unwrap().drag.clone() else {
@@ -583,7 +594,25 @@ fn interact(app: &mut App, ui: &Ui, resp: &egui::Response, g: &Geo, b: &Shown) {
     }
 }
 
-fn press(app: &mut App, g: &Geo, s: &Sequence, p: Pos2, add: bool) {
+/// The frame-by-frame edits of the context menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fine {
+    Slip,
+    Slide,
+    Roll,
+}
+
+/// What a press with Alt held does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Plain,
+    /// Alt+Mayús: slip an item, roll a cut.
+    Slip,
+    /// Alt+Ctrl: slide an item.
+    Slide,
+}
+
+fn press(app: &mut App, g: &Geo, s: &Sequence, p: Pos2, add: bool, way: Way) {
     let sel = app.vd().unwrap().sel.clone();
     let what = hit(g, s, &sel, p);
     let pick = |v: &mut Vid, id: &NodeId| match v.sel.iter().position(|x| x == id) {
@@ -614,6 +643,20 @@ fn press(app: &mut App, g: &Geo, s: &Sequence, p: Pos2, add: bool) {
                 v.sel.push(id);
             }
             Some(Drag::Keys { ids: v.keys(), from: g.t(p.x) })
+        }
+        Hit::Item(id) if way != Way::Plain => {
+            pick(v, &id);
+            let from = g.t(p.x);
+            (!locked(&id)).then(|| if way == Way::Slip { Drag::Slip { id, from } } else { Drag::Slide { id, from } })
+        }
+        Hit::Edge(id, edge) if way == Way::Slip => {
+            pick(v, &id);
+            // The cut belongs to the item before it.
+            let left = match edge {
+                Edge::End => Some(id),
+                Edge::Start => s.item(&id).and_then(|(l, i)| l.items.iter().find(|o| o.end() == i.start).map(|o| o.id.clone())),
+            };
+            left.filter(|l| !locked(l)).map(|id| Drag::Roll { id, from: g.t(p.x) })
         }
         Hit::Item(id) => {
             pick(v, &id);
@@ -655,6 +698,12 @@ pub fn transition_label(t: &str) -> &str {
         "WipeRight" => "Barrido a la derecha",
         "SlideLeft" => "Deslizar a la izquierda",
         "SlideRight" => "Deslizar a la derecha",
+        "WipeUp" => "Barrido hacia arriba",
+        "WipeDown" => "Barrido hacia abajo",
+        "SlideUp" => "Deslizar hacia arriba",
+        "SlideDown" => "Deslizar hacia abajo",
+        "Split" => "Apertura desde el centro",
+        "Zoom" => "Acercamiento desde el centro",
         t => t,
     }
 }
@@ -721,6 +770,24 @@ fn menu(app: &mut App, ui: &mut Ui) {
         ui.menu_button("Transición al salir", |ui| transition_menu(app, ui, Edge::End));
     });
     ui.add_enabled_ui(sourced, |ui| ui.menu_button("Velocidad", |ui| speed_menu(app, ui)));
+    ui.add_enabled_ui(!items.is_empty(), |ui| {
+        ui.menu_button("Ajuste fino", |ui| {
+            let rows: [(&str, Fine, i64); 6] = [
+                ("Contenido un fotograma antes  (Alt+Mayús+arrastrar)", Fine::Slip, -1),
+                ("Contenido un fotograma después", Fine::Slip, 1),
+                ("Deslizar entre vecinos a la izquierda  (Alt+Ctrl+arrastrar)", Fine::Slide, -1),
+                ("Deslizar entre vecinos a la derecha", Fine::Slide, 1),
+                ("Corte final un fotograma antes  (Alt+Mayús en el borde)", Fine::Roll, -1),
+                ("Corte final un fotograma después", Fine::Roll, 1),
+            ];
+            for (label, fine, frames) in rows {
+                if ui.button(label).clicked() {
+                    app.v_fine(fine, frames);
+                    ui.close();
+                }
+            }
+        });
+    });
     if entry(ui, items.len() == 1, "Marcador que lo sigue") {
         app.v_edit(|d, v| {
             let id = v.items().into_iter().next().ok_or("elige un elemento")?;

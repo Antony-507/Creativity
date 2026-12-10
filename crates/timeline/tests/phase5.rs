@@ -252,6 +252,32 @@ fn cuts_trims_and_speed_show_the_right_frame_of_the_source() {
     let c = ops::split(&d, &[], r.at(40)).unwrap();
     run(&mut d, c);
     assert_eq!((39..42).map(|f| shown(&d, f)).collect::<Vec<_>>(), [39, 40, 41], "a cut changes nothing");
+    // Slip, roll and slide, on a copy: what the edit keeps still shows the
+    // same frame of the source.
+    {
+        let mut e = d.clone();
+        let right = Sequence::read(&e).unwrap().lanes[0].items[1].id.clone();
+        let c = ops::slip(&e, &right, -r.at(5)).unwrap();
+        run(&mut e, c);
+        assert_eq!((item(&e, &right).start, shown(&e, 40), shown(&e, 99)), (r.at(40), 35, 94), "slipped five frames back");
+        let c = ops::slip(&e, &right, r.at(999)).unwrap();
+        run(&mut e, c);
+        assert_eq!(shown(&e, 40), 40, "only as far as the file goes");
+        assert!(ops::slip(&e, &right, r.at(1)).unwrap_err().contains("no queda más original"));
+        let c = ops::roll(&e, &id, r.at(5)).unwrap();
+        run(&mut e, c);
+        assert_eq!((item(&e, &id).end(), item(&e, &right).start), (r.at(45), r.at(45)));
+        assert_eq!((40..47).map(|f| shown(&e, f)).collect::<Vec<_>>(), [40, 41, 42, 43, 44, 45, 46], "the cut moved, the picture did not");
+        // Three in a row: the middle one slides, the others make room.
+        let c = ops::split(&e, &[], r.at(70)).unwrap();
+        run(&mut e, c);
+        let length = Sequence::read(&e).unwrap().length();
+        let c = ops::slide(&e, &right, r.at(5)).unwrap();
+        run(&mut e, c);
+        assert_eq!(item(&e, &right).start, r.at(50));
+        assert_eq!([shown(&e, 49), shown(&e, 50), shown(&e, 74), shown(&e, 75)], [49, 45, 69, 75], "slid with its frames");
+        assert_eq!(Sequence::read(&e).unwrap().length(), length, "the lane keeps its length");
+    }
     let c = ops::trim(&d, &id, Edge::Start, r.at(10), true).unwrap();
     run(&mut d, c);
     assert_eq!([shown(&d, 0), shown(&d, 29), shown(&d, 30)], [10, 39, 40]);
@@ -468,6 +494,23 @@ fn layers_keys_and_transitions_are_drawn_where_they_are() {
         run(&mut d, c);
         let (l, r) = (px(&d, t, 30, 40), px(&d, t, 130, 40));
         assert!(is(l, left) && is(r, right), "{kind} {t}: {l:?} {r:?}");
+    }
+    // Top and bottom, middle and edge: vertical wipes and pushes, the split
+    // and the zoom.
+    let (top, bottom, middle, edge) = ((80, 15), (80, 65), (80, 40), (4, 4));
+    for (kind, here, there, want_here, want_there) in [
+        ("WipeUp", top, bottom, [255, 0, 0], [0, 0, 255]),
+        ("WipeDown", top, bottom, [0, 0, 255], [255, 0, 0]),
+        ("SlideUp", top, bottom, [255, 0, 0], [0, 0, 255]),
+        ("SlideDown", top, bottom, [0, 0, 255], [255, 0, 0]),
+        ("Split", middle, edge, [0, 0, 255], [255, 0, 0]),
+        ("Zoom", middle, edge, [128, 0, 128], [255, 0, 0]),
+    ] {
+        let c = ops::transition(&d, &b, Edge::Start, kind, PER_SECOND).unwrap();
+        run(&mut d, c);
+        let (h, t) = (px(&d, 5.5, here.0, here.1), px(&d, 5.5, there.0, there.1));
+        assert!(is(h, want_here) && is(t, want_there), "{kind}: {h:?} {t:?}");
+        assert!(is(px(&d, 6.0, edge.0, edge.1), [0, 0, 255]), "{kind} ends on what comes in");
     }
     // Alone at the end, it goes to what is under it.
     let c = ops::transition(&d, &b, Edge::End, "Dissolve", PER_SECOND).unwrap();

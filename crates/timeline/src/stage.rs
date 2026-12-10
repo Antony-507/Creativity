@@ -300,17 +300,28 @@ impl Stage {
             let (layer, size) = self.layer(s, doc, i, t, scale, smooth, pics, &images)?;
             let mut group = Node::new("Group", &i.name);
             let mut alpha = opacity;
-            let (mut push, mut wipe, mut dip) = (0.0, None, None);
+            let (mut push, mut push_y, mut wipe, mut dip, mut zoom) = (0.0, 0.0, None, None, 1.0);
             for (incoming, c, p) in x.tin.map(|(c, p)| (true, c, p)).into_iter().chain(x.tout.map(|(c, p)| (false, c, p))) {
                 // Progress towards fully shown.
                 let k = if incoming { p } else { 1.0 - p };
-                let from = if matches!(c, Cut::WipeLeft | Cut::SlideLeft) { 1.0 } else { -1.0 };
+                let from = if matches!(c, Cut::WipeLeft | Cut::SlideLeft | Cut::WipeUp | Cut::SlideUp) { 1.0 } else { -1.0 };
                 let from = if incoming { from } else { -from };
+                // Vertical wipes and pushes, split and zoom follow DeckCraft's
+                // transitions (storytold/deckcraft, MIT OR Apache-2.0, commit
+                // a198bef): the mask or the move drawn per item.
                 match c {
                     Cut::None => {}
                     Cut::Dissolve => alpha *= k,
                     Cut::SlideLeft | Cut::SlideRight => push += from * (1.0 - k) * sw,
-                    Cut::WipeLeft | Cut::WipeRight => wipe = Some((from, k)),
+                    Cut::SlideUp | Cut::SlideDown => push_y += from * (1.0 - k) * sh,
+                    Cut::WipeLeft | Cut::WipeRight => wipe = Some(if from > 0.0 { (sw * (1.0 - k), 0.0, sw * k, sh) } else { (0.0, 0.0, sw * k, sh) }),
+                    Cut::WipeUp | Cut::WipeDown => wipe = Some(if from > 0.0 { (0.0, sh * (1.0 - k), sw, sh * k) } else { (0.0, 0.0, sw, sh * k) }),
+                    Cut::Split => wipe = Some((sw * (1.0 - k) / 2.0, 0.0, sw * k, sh)),
+                    Cut::Zoom => {
+                        let eased = 1.0 - (1.0 - k).powi(3);
+                        zoom *= 0.1 + 0.9 * eased;
+                        alpha *= k;
+                    }
                     Cut::FadeBlack | Cut::FadeWhite => {
                         // Half to go, half to come, if there was something before.
                         let both = x.tin.is_some() && incoming && self.follows(s, i);
@@ -333,14 +344,13 @@ impl Stage {
             let n = &doc.nodes[&i.id];
             group = group.prop("Transparency", Value::Number(1.0 - alpha)).prop("Blend", Value::enum_item("GfxBlend", &get(n, "Blend")));
             let gid = add(&mut g, Some(&board), group);
-            if let Some((from, k)) = wipe {
-                let x0 = if from > 0.0 { sw * (1.0 - k) } else { 0.0 };
-                add(&mut g, Some(&gid), Node::new("Rectangle", "wipe").prop("Position", v2(x0, 0.0)).prop("Size", v2(sw * k, sh)).prop("Mask", Value::Bool(true)));
+            if let Some((x0, y0, w, h)) = wipe {
+                add(&mut g, Some(&gid), Node::new("Rectangle", "wipe").prop("Position", v2(x0, y0)).prop("Size", v2(w, h)).prop("Mask", Value::Bool(true)));
             }
             let at = i.value(Prop::Position, t);
-            let k = i.value(Prop::Scale, t);
+            let k = i.value(Prop::Scale, t).map(|v| v * zoom);
             // Centre first, then scale and turn around it.
-            let inner = Node::new("Group", "item").prop("Position", v2(at[0] * sw + push - size.0 * k[0] / 2.0, at[1] * sh - size.1 * k[1] / 2.0)).prop("Scale", v2(k[0], k[1]));
+            let inner = Node::new("Group", "item").prop("Position", v2(at[0] * sw + push - size.0 * k[0] / 2.0, at[1] * sh + push_y - size.1 * k[1] / 2.0)).prop("Scale", v2(k[0], k[1]));
             let inner = add(&mut g, Some(&gid), inner);
             let mut turned = layer;
             turned.properties.insert("Rotation".into(), Value::Number(i.value(Prop::Rotation, t)[0]));

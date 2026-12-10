@@ -349,6 +349,132 @@ pub fn trim(doc: &Document, id: &NodeId, edge: Edge, to: Ticks, ripple: bool) ->
     e.done(doc, if ripple { "Recortar y arrastrar el resto" } else { "Recortar" })
 }
 
+// Slip, slide and roll are adapted from FilmCraft's `filmcraft-edit`
+// (storytold/filmcraft, MIT OR Apache-2.0, commit 524efb6): the same limits
+// (each item keeps at least one frame and never runs past its source), on
+// Creativity's items, linked items moving together.
+
+/// The neighbours of an item in its lane: the ones that touch it, and where
+/// the free room before and after it ends.
+fn around(lane: &crate::seq::Lane, i: &Item) -> (Option<Item>, Option<Item>, Ticks, Ticks) {
+    let prev = lane.items.iter().filter(|o| o.id != i.id && o.end() <= i.start).max_by_key(|o| o.end());
+    let next = lane.items.iter().filter(|o| o.id != i.id && o.start >= i.end()).min_by_key(|o| o.start);
+    let (room_before, room_after) = (prev.map_or(0, |p| p.end()), next.map_or(MAX, |n| n.start));
+    (prev.filter(|p| p.end() == i.start).cloned(), next.filter(|n| n.start == i.end()).cloned(), room_before, room_after)
+}
+
+/// Move the start of an item keeping what it shows where it was.
+fn move_start(e: &mut Edit, o: &Item, by: Ticks) -> R<()> {
+    if o.what.sourced() {
+        e.set(&o.id, "Offset", n((o.offset + o.played(by)).max(0)))?;
+    }
+    e.set(&o.id, "Start", n(o.start + by))?;
+    e.set(&o.id, "Duration", n(o.duration - by))?;
+    for k in o.keys.values().flatten() {
+        e.set(&k.id, "Time", n(k.time - by))?;
+    }
+    Ok(())
+}
+
+/// `by` kept within `lo..=hi`; zero when the limits point the other way.
+fn within(by: Ticks, lo: Ticks, hi: Ticks) -> Ticks {
+    let k = by.max(lo).min(hi);
+    if k.signum() == by.signum() { k } else { 0 }
+}
+
+/// Slip: show another part of the source without moving the item (`by` in
+/// sequence time; positive shows later material).
+pub fn slip(doc: &Document, id: &NodeId, by: Ticks) -> R<Command> {
+    let mut e = Edit::new(doc);
+    let s = e.seq()?;
+    s.item(id).ok_or("elige un elemento de la línea de tiempo")?;
+    let group: Vec<(NodeId, Item)> = s.linked(std::slice::from_ref(id)).iter().filter_map(|x| s.item(x)).filter(|(_, o)| o.what.sourced()).map(|(l, o)| (l.id.clone(), o.clone())).collect();
+    if group.is_empty() {
+        return Err("solo se desliza el contenido de un vídeo, una animación o un sonido".into());
+    }
+    let mut k = by;
+    for (lane, o) in &group {
+        e.free(lane)?;
+        k = within(k, -time::scale_down(o.offset, 1000, o.speed), o.spare());
+    }
+    if k == 0 {
+        return Err("no queda más original hacia ese lado".into());
+    }
+    for (_, o) in &group {
+        e.set(&o.id, "Offset", n(o.offset + o.played(k)))?;
+    }
+    e.done(doc, "Deslizar el contenido")
+}
+
+/// Roll: move the cut between an item and the one right after it; one grows
+/// as much as the other shrinks, and nothing else moves.
+pub fn roll(doc: &Document, id: &NodeId, by: Ticks) -> R<Command> {
+    let mut e = Edit::new(doc);
+    let s = e.seq()?;
+    let (_, l) = s.item(id).ok_or("elige un elemento de la línea de tiempo")?;
+    let small = s.rate.at(1).max(1);
+    let mut pairs = Vec::new();
+    for (lane, o) in s.linked(std::slice::from_ref(id)).iter().filter_map(|x| s.item(x)).filter(|(_, o)| o.end() == l.end()) {
+        e.free(&lane.id)?;
+        let r = around(lane, o).1.ok_or_else(|| format!("«{}» no tiene otro elemento justo después", o.name))?;
+        pairs.push((o.clone(), r));
+    }
+    let mut k = by;
+    for (o, r) in &pairs {
+        k = within(k, -(o.duration - small).max(0), (r.duration - small).max(0));
+        k = within(k, -r.lead(), o.spare());
+    }
+    if k == 0 {
+        return Err("el corte no puede moverse más hacia ese lado".into());
+    }
+    for (o, r) in &pairs {
+        e.set(&o.id, "Duration", n(o.duration + k))?;
+        move_start(&mut e, r, k)?;
+        shorten(&mut e, &o.id)?;
+        shorten(&mut e, &r.id)?;
+    }
+    e.done(doc, "Mover el corte")
+}
+
+/// Slide: move an item between its neighbours; the one before grows and the
+/// one after shrinks (or the other way), so the lane keeps its length.
+pub fn slide(doc: &Document, id: &NodeId, by: Ticks) -> R<Command> {
+    let mut e = Edit::new(doc);
+    let s = e.seq()?;
+    s.item(id).ok_or("elige un elemento de la línea de tiempo")?;
+    let small = s.rate.at(1).max(1);
+    let mut moved = Vec::new();
+    let mut k = by;
+    for (lane, o) in s.linked(std::slice::from_ref(id)).iter().filter_map(|x| s.item(x)) {
+        e.free(&lane.id)?;
+        let (prev, next, room_before, room_after) = around(lane, o);
+        match &prev {
+            Some(p) => k = within(within(k, -(p.duration - small).max(0), MAX), -MAX, p.spare()),
+            None => k = within(k, room_before - o.start, MAX),
+        }
+        match &next {
+            Some(nx) => k = within(within(k, -MAX, (nx.duration - small).max(0)), -nx.lead(), MAX),
+            None => k = within(k, -MAX, room_after - o.end()),
+        }
+        moved.push((o.clone(), prev, next));
+    }
+    if k == 0 {
+        return Err("no queda sitio ni original para deslizarlo hacia ese lado".into());
+    }
+    for (o, prev, next) in &moved {
+        if let Some(p) = prev {
+            e.set(&p.id, "Duration", n(p.duration + k))?;
+            shorten(&mut e, &p.id)?;
+        }
+        if let Some(nx) = next {
+            move_start(&mut e, nx, k)?;
+            shorten(&mut e, &nx.id)?;
+        }
+        e.shift(o, k)?;
+    }
+    e.done(doc, "Deslizar entre los vecinos")
+}
+
 /// Fades and transitions that no longer fit take what there is.
 fn shorten(e: &mut Edit, id: &NodeId) -> R<()> {
     let i = e.item(id)?;

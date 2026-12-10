@@ -107,6 +107,14 @@ pub enum Cut {
     WipeRight,
     SlideLeft,
     SlideRight,
+    WipeUp,
+    WipeDown,
+    SlideUp,
+    SlideDown,
+    /// Opens from the middle outwards.
+    Split,
+    /// Grows from the centre as it appears.
+    Zoom,
 }
 
 impl Cut {
@@ -119,6 +127,12 @@ impl Cut {
             "WipeRight" => Cut::WipeRight,
             "SlideLeft" => Cut::SlideLeft,
             "SlideRight" => Cut::SlideRight,
+            "WipeUp" => Cut::WipeUp,
+            "WipeDown" => Cut::WipeDown,
+            "SlideUp" => Cut::SlideUp,
+            "SlideDown" => Cut::SlideDown,
+            "Split" => Cut::Split,
+            "Zoom" => Cut::Zoom,
             _ => Cut::None,
         }
     }

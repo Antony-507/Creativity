@@ -3,6 +3,7 @@
 
 pub mod brush;
 pub mod derive;
+pub mod develop;
 pub mod editorial;
 pub mod eps;
 pub mod from_ui;
