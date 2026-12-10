@@ -239,3 +239,13 @@ Se descargó de vectorcraft solo lo necesario (pinceles y EPS) y se tomó el EPS
 
 Pendiente: los pinceles de cerdas, la presión del lápiz y las esquinas de los motivos no se adaptaron. El pincel se aplica una vez y queda como formas; no se vuelve a calcular si después se edita el trazado. Las imágenes dentro de un EPS todavía no se importan.
 
+## Bloque 5 del objetivo: fotos, vídeo y movimiento, primera parte (10-12-2026)
+
+Revisado antes de empezar: las imágenes y las capas de ajuste tenían brillo, contraste, saturación y tono; el vídeo ya tenía recorte con ondulación, velocidad, transiciones, fotogramas clave y corrección de color básica. Esta parte se hizo sin descargar photocraft ni lightcraft.
+
+| ID | Estado | Problema | Cambio | Evidencia |
+|---|---|---|---|---|
+| D-36 (§fotos) | Corregido · P1 | Una foto solo se podía retocar con brillo, contraste, saturación y tono. | Etapa de revelado en `render::Adjust`, antes de los ajustes básicos y en el orden de un revelador de fotos: exposición en pasos y balance de blancos (temperatura y matiz) en luz lineal; altas luces y sombras, que mueven cada una su tercio de los tonos y dejan el negro y el blanco; niveles (punto negro, punto blanco y gamma); intensidad, que satura más los colores apagados; y viñeta, que en una imagen sigue la parte recortada y en una capa de ajuste la mesa entera. Grupo «Revelado» en el inspector (cerrado de entrada), botón «Niveles automáticos» (sale del histograma sin el medio por ciento más oscuro y más claro ni los píxeles transparentes) y «Restablecer revelado», cada uno un solo paso de deshacer. | `photos_develop_with_exposure_white_balance_tones_and_levels`, `a_vignette_darkens_the_corners_of_the_part_shown`, `automatic_levels_skip_stray_pixels_and_transparency`, `a_photo_gets_automatic_levels_and_its_development_reset` |
+
+Pendiente del bloque: curvas y HSL por color, LUT `.cube`, máscaras de ajuste; en vídeo, deslizar y rodar cortes, efectos y transiciones de effectcraft y deckcraft. Para reutilizar photocraft, lightcraft, filmcraft, effectcraft y deckcraft hay que descargarlos, y el plan pide permiso antes.
+

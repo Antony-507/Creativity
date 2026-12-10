@@ -702,6 +702,11 @@ pub fn set_all(doc: &Document, ids: &[NodeId], prop: &str, v: Option<Value>) -> 
     group_of(&format!("Cambiar {prop}"), out)
 }
 
+/// Several properties of one layer in one undo step (None clears one).
+pub fn set_many(id: &NodeId, label: &str, values: &[(&str, Option<Value>)]) -> Command {
+    group_of(label, values.iter().map(|(k, v)| Command::SetProperty { id: id.clone(), property: (*k).into(), value: v.clone() }).collect())
+}
+
 /// Forward or back among its siblings.
 pub fn reorder(doc: &Document, ids: &[NodeId], up: bool) -> Option<Command> {
     let mut ids = top_level(doc, ids);

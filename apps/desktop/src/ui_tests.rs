@@ -1391,3 +1391,37 @@ fn a_picture_is_traced_and_a_shape_offset_from_the_ribbon() {
     assert!(leaves.children.len() >= 10, "{} pieces", leaves.children.len());
     assert_ne!(g.sel[0], grown_id);
 }
+
+/// A dull photo is developed from the inspector: automatic levels from its
+/// histogram, then everything taken back in one click.
+#[test]
+fn a_photo_gets_automatic_levels_and_its_development_reset() {
+    let (mut h, _d) = window();
+    graphic(&mut h, "blank");
+    let root = h.state().open.as_ref().unwrap().s.project.root.clone();
+    std::fs::create_dir_all(root.join("assets")).unwrap();
+    let pic = image::RgbaImage::from_fn(64, 64, |x, _| {
+        let v = 80 + (x as u8);
+        image::Rgba([v, v, v, 255])
+    });
+    pic.save(root.join("assets/gris.png")).unwrap();
+    h.state_mut().g_image("assets/gris.png");
+    h.run_steps(3);
+    let img = h.state().g().unwrap().sel[0].clone();
+    h.get_by_label("Niveles automáticos").click_accesskit();
+    h.run_steps(2);
+    let n = &h.state().g().unwrap().s.doc.nodes[&img];
+    let (lo, hi) = (creativity_graphics::schema::num(n, "LevelBlack"), creativity_graphics::schema::num(n, "LevelWhite"));
+    assert!((lo * 255.0 - 80.0).abs() < 2.0 && (hi * 255.0 - 143.0).abs() < 2.0, "{lo} {hi} {:?}", h.state().toasts.last().map(|t| &t.text));
+    h.state_mut().g_exec(creativity_graphics::ops::set(&img, "Exposure", creativity_core::Value::Number(1.0)));
+    h.run_steps(2);
+    h.get_by_label("Restablecer revelado").click_accesskit();
+    h.run_steps(2);
+    let n = &h.state().g().unwrap().s.doc.nodes[&img];
+    assert!(creativity_graphics::schema::DEVELOP.iter().all(|k| n.get(k).is_none()), "{:?}", n.properties.keys().collect::<Vec<_>>());
+    // One undo brings the whole development back.
+    h.state_mut().g_undo(false);
+    h.run_steps(2);
+    let n = &h.state().g().unwrap().s.doc.nodes[&img];
+    assert!(n.get("Exposure").is_some() && n.get("LevelBlack").is_some());
+}

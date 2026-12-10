@@ -65,6 +65,9 @@ pub const BLENDS: &[&str] = &["Normal", "Multiply", "Screen", "Overlay", "Darken
 pub const OPS: &[&str] = &["Union", "Subtract", "Intersect", "Exclude"];
 pub const FORMATS: &[&str] = &["Png", "Jpeg", "Svg", "Eps"];
 
+/// The photo development controls of images and adjustment layers.
+pub const DEVELOP: [&str; 10] = ["Exposure", "Temperature", "Tint", "Highlights", "Shadows", "Vibrance", "LevelBlack", "LevelWhite", "Gamma", "Vignette"];
+
 /// A vector output format (a file, not pixels an image can show).
 pub fn is_vector(format: &str) -> bool {
     matches!(format, "Svg" | "Eps")
@@ -121,6 +124,16 @@ const ADJUST: &[Prop] = &[
     r("Contrast", "Contraste", "Ajustes", 0.0, -1.0, 1.0),
     r("Saturation", "Saturación", "Ajustes", 0.0, -1.0, 1.0),
     r("Hue", "Tono", "Ajustes", 0.0, -180.0, 180.0),
+    r("Exposure", "Exposición", "Revelado", 0.0, -4.0, 4.0),
+    r("Temperature", "Temperatura", "Revelado", 0.0, -1.0, 1.0),
+    r("Tint", "Matiz", "Revelado", 0.0, -1.0, 1.0),
+    r("Highlights", "Altas luces", "Revelado", 0.0, -1.0, 1.0),
+    r("Shadows", "Sombras", "Revelado", 0.0, -1.0, 1.0),
+    r("Vibrance", "Intensidad", "Revelado", 0.0, -1.0, 1.0),
+    r("LevelBlack", "Punto negro", "Revelado", 0.0, 0.0, 1.0),
+    r("LevelWhite", "Punto blanco", "Revelado", 1.0, 0.0, 1.0),
+    r("Gamma", "Gamma", "Revelado", 1.0, 0.1, 5.0),
+    r("Vignette", "Viñeta", "Revelado", 0.0, -1.0, 1.0),
 ];
 const BOOLEAN: &[Prop] = &[e("Op", "Operación", D, "Union", "GfxOp", OPS)];
 const STROKE: &[Prop] = &[

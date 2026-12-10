@@ -611,6 +611,30 @@ impl App {
         self.g_op(|d, sel| ops::offset_path(d, sel.first().ok_or("selecciona una forma")?, distance).map(|(i, c)| (vec![i], c)));
     }
 
+    /// Sets the selected image's black and white points from its histogram.
+    pub fn g_auto_levels(&mut self) {
+        let images = self.images.clone();
+        let project = self.open.as_ref().map(|o| o.s.project.clone());
+        self.g_op(|d, sel| {
+            let id = sel.first().ok_or("selecciona una imagen")?;
+            let n = d.get(id).filter(|n| n.class == "Image").ok_or("selecciona una imagen")?;
+            let rel = n.meta.local_image.clone().ok_or("la imagen no tiene archivo")?;
+            let img = images.get(project.as_ref(), &rel).ok_or_else(|| format!("no se encuentra {rel}"))?;
+            let (lo, hi) = render::auto_levels(&img).ok_or("la imagen es transparente")?;
+            let r = |v: f64| Some(creativity_core::Value::Number((v * 1000.0).round() / 1000.0));
+            Ok((vec![id.clone()], ops::set_many(id, "Niveles automáticos", &[("LevelBlack", r(lo)), ("LevelWhite", r(hi))])))
+        });
+    }
+
+    /// Takes the selected layer's photo development back to none.
+    pub fn g_reset_develop(&mut self) {
+        self.g_op(|_, sel| {
+            let id = sel.first().ok_or("selecciona una imagen o un ajuste")?;
+            let clear: Vec<(&str, Option<creativity_core::Value>)> = schema::DEVELOP.iter().map(|k| (*k, None)).collect();
+            Ok((vec![id.clone()], ops::set_many(id, "Restablecer revelado", &clear)))
+        });
+    }
+
     /// Draws the selected shape's stroke with the library brush `id`.
     pub fn g_brush(&mut self, id: &str) {
         let Some(brush) = creativity_graphics::brush::by_id(id) else { return };

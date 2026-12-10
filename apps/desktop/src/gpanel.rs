@@ -666,7 +666,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                 if props.is_empty() {
                     continue;
                 }
-                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("g", gr)).default_open(gr != "Efectos").show_unindented(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("g", gr)).default_open(gr != "Efectos" && gr != "Revelado").show_unindented(ui, |ui| {
                     for p in props {
                         property(app, ui, &doc, &raw, &sel, &node, p, &tokens, state.as_deref());
                     }
@@ -677,6 +677,17 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
             }
             if node.class == "Paint" {
                 ui.label(RichText::new(format!("{} trazos", node.children.len())).color(theme::MUTED));
+            }
+            if matches!(node.class.as_str(), "Image" | "Adjust") {
+                ui.horizontal(|ui| {
+                    if node.class == "Image" && ui.button("Niveles automáticos").on_hover_text("Estira los tonos de la foto a toda la gama").clicked() {
+                        app.g_auto_levels();
+                    }
+                    let developed = schema::DEVELOP.iter().any(|k| node.get(k).is_some());
+                    if ui.add_enabled(developed, egui::Button::new("Restablecer revelado")).clicked() {
+                        app.g_reset_develop();
+                    }
+                });
             }
             if node.class == "Image" {
                 ui.label(RichText::new(node.meta.local_image.clone().unwrap_or_else(|| "Sin archivo".into())).small().color(theme::MUTED));

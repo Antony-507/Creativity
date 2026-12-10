@@ -330,9 +330,13 @@ impl Renderer<'_> {
         let mut px = if shrink > 1.0 { image::imageops::thumbnail(&*img, ((iw / shrink).round() as u32).max(1), ((ih / shrink).round() as u32).max(1)) } else { (*img).clone() };
         let adj = Adjust::of(n);
         if !adj.is_none() {
-            for p in px.pixels_mut() {
+            // The vignette darkens towards the corners of the part shown.
+            let (k, kx, ky) = (px.width() as f32 / iw as f32, x0 as f32, y0 as f32);
+            let (cw32, ch32) = (cw as f32, ch as f32);
+            for (x, y, p) in px.enumerate_pixels_mut() {
                 let [r, g, b, a] = p.0;
-                let o = adj.apply([r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0]);
+                let v = if adj.has_vignette() { Adjust::vignette_at((x as f32 + 0.5) / k - kx, (y as f32 + 0.5) / k - ky, cw32, ch32) } else { 0.0 };
+                let o = adj.apply_at([r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0], v);
                 p.0 = [(o[0] * 255.0).round() as u8, (o[1] * 255.0).round() as u8, (o[2] * 255.0).round() as u8, a];
             }
         }
@@ -441,23 +445,145 @@ fn blend(s: &str) -> BlendMode {
     BlendMode::new(mix, Compose::SrcOver)
 }
 
+/// Colour adjustments of an image or an adjustment layer: the basic ones
+/// (brightness, contrast, saturation, hue) and a photo development stage
+/// before them (exposure, white balance, highlights and shadows, levels,
+/// vibrance and a vignette), in the order a raw developer applies them.
 pub struct Adjust {
     brightness: f32,
     contrast: f32,
     saturation: f32,
     hue: [f32; 2],
+    exposure: f32,
+    temperature: f32,
+    tint: f32,
+    vibrance: f32,
+    highlights: f32,
+    shadows: f32,
+    black: f32,
+    white: f32,
+    gamma: f32,
+    vignette: f32,
+}
+
+fn to_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn to_srgb(v: f32) -> f32 {
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn luma(c: [f32; 3]) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
 impl Adjust {
     pub fn of(n: &Node) -> Self {
         let h = (num(n, "Hue") as f32).to_radians();
-        Self { brightness: num(n, "Brightness") as f32, contrast: num(n, "Contrast") as f32, saturation: num(n, "Saturation") as f32, hue: [h.cos(), h.sin()] }
+        // Missing level points mean the full range.
+        let or = |k: &str, d: f64| if n.get(k).is_some() { num(n, k) } else { d } as f32;
+        Self {
+            brightness: num(n, "Brightness") as f32,
+            contrast: num(n, "Contrast") as f32,
+            saturation: num(n, "Saturation") as f32,
+            hue: [h.cos(), h.sin()],
+            exposure: num(n, "Exposure") as f32,
+            temperature: num(n, "Temperature") as f32,
+            tint: num(n, "Tint") as f32,
+            vibrance: num(n, "Vibrance") as f32,
+            highlights: num(n, "Highlights") as f32,
+            shadows: num(n, "Shadows") as f32,
+            black: or("LevelBlack", 0.0),
+            white: or("LevelWhite", 1.0),
+            gamma: or("Gamma", 1.0),
+            vignette: num(n, "Vignette") as f32,
+        }
     }
+
+    fn develops(&self) -> bool {
+        self.exposure != 0.0 || self.temperature != 0.0 || self.tint != 0.0 || self.vibrance != 0.0 || self.highlights != 0.0 || self.shadows != 0.0 || self.black != 0.0 || self.white != 1.0 || self.gamma != 1.0
+    }
+
     pub fn is_none(&self) -> bool {
-        self.brightness == 0.0 && self.contrast == 0.0 && self.saturation == 0.0 && self.hue[1] == 0.0 && self.hue[0] > 0.0
+        self.brightness == 0.0 && self.contrast == 0.0 && self.saturation == 0.0 && self.hue[1] == 0.0 && self.hue[0] > 0.0 && !self.develops() && self.vignette == 0.0
     }
+
+    /// Does it darken or lighten by place (and so needs [`Adjust::apply_at`])?
+    pub fn has_vignette(&self) -> bool {
+        self.vignette != 0.0
+    }
+
+    /// How much of the vignette a pixel gets: 0 in the middle of a
+    /// `w` × `h` area, 1 in its corners.
+    pub fn vignette_at(x: f32, y: f32, w: f32, h: f32) -> f32 {
+        let (dx, dy) = ((x / w.max(1.0)) * 2.0 - 1.0, (y / h.max(1.0)) * 2.0 - 1.0);
+        let r = ((dx * dx + dy * dy) / 2.0).sqrt();
+        let t = ((r - 0.35) / 0.65).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    /// The development stage: light, colour balance and tones.
+    fn develop(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let mut c = rgb;
+        if self.exposure != 0.0 || self.temperature != 0.0 || self.tint != 0.0 {
+            // In linear light, as a camera would: stops double the light; warm
+            // adds red and takes blue, tint takes green towards magenta.
+            let k = 2f32.powf(self.exposure);
+            let gains = [1.0 + 0.25 * self.temperature, 1.0 - 0.2 * self.tint, 1.0 - 0.25 * self.temperature];
+            for (v, g) in c.iter_mut().zip(gains) {
+                *v = to_srgb((to_linear(v.clamp(0.0, 1.0)) * k * g.max(0.0)).min(1.0));
+            }
+        }
+        if self.highlights != 0.0 || self.shadows != 0.0 {
+            // Each moves its own third of the tones and leaves black and white.
+            let l = luma(c).clamp(0.0, 1.0);
+            let ws = l * (1.0 - l) * (1.0 - l) * 6.75;
+            let wh = l * l * (1.0 - l) * 6.75;
+            let to = (l + 0.25 * (self.shadows * ws + self.highlights * wh)).clamp(0.0, 1.0);
+            if l > 1e-4 {
+                c = c.map(|v| (v * to / l).clamp(0.0, 1.0));
+            } else {
+                c = c.map(|v| v + to);
+            }
+        }
+        if self.black != 0.0 || self.white != 1.0 || self.gamma != 1.0 {
+            let span = (self.white - self.black).max(1e-3);
+            let g = 1.0 / self.gamma.max(0.01);
+            c = c.map(|v| ((v - self.black) / span).clamp(0.0, 1.0).powf(g));
+        }
+        if self.vibrance != 0.0 {
+            // Dull colours move more than vivid ones, so skin keeps its tone.
+            let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+            let k = 1.0 + self.vibrance * (1.0 - (hi - lo)).clamp(0.0, 1.0);
+            let l = luma(c);
+            c = c.map(|v| (l + (v - l) * k).clamp(0.0, 1.0));
+        }
+        c
+    }
+
+    /// Straight RGB in and out, at a pixel that gets `vignette` (0 to 1) of
+    /// the vignette.
+    pub fn apply_at(&self, rgb: [f32; 3], vignette: f32) -> [f32; 3] {
+        let mut o = self.apply(rgb);
+        if self.vignette != 0.0 && vignette > 0.0 {
+            let k = 1.0 + self.vignette * 0.8 * vignette;
+            o = if self.vignette < 0.0 { o.map(|v| v * k) } else { o.map(|v| 1.0 - (1.0 - v) * (2.0 - k)) };
+        }
+        o
+    }
+
     /// Straight RGB in and out.
     pub fn apply(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let rgb = if self.develops() { self.develop(rgb) } else { rgb };
         let [r, g, b] = rgb;
         let (c, s) = (self.hue[0], self.hue[1]);
         // Luminance-preserving hue rotation (the one SVG defines).
@@ -482,15 +608,45 @@ fn adjust_pixmap(p: &mut Pixmap, adj: &Adjust) {
     if adj.is_none() {
         return;
     }
-    for px in p.data_mut() {
+    let (w, h) = (p.width() as usize, p.height() as usize);
+    for (i, px) in p.data_mut().iter_mut().enumerate() {
         if px.a == 0 {
             continue;
         }
         let a = px.a as f32;
-        let o = adj.apply([px.r as f32 / a, px.g as f32 / a, px.b as f32 / a].map(|v| v.min(1.0)));
+        let v = if adj.has_vignette() { Adjust::vignette_at((i % w.max(1)) as f32 + 0.5, (i / w.max(1)) as f32 + 0.5, w as f32, h as f32) } else { 0.0 };
+        let o = adj.apply_at([px.r as f32 / a, px.g as f32 / a, px.b as f32 / a].map(|v| v.min(1.0)), v);
         let m = |v: f32| (v * a).round() as u8;
         *px = PremulRgba8 { r: m(o[0]), g: m(o[1]), b: m(o[2]), a: px.a };
     }
+}
+
+/// Black and white points that stretch a photo's tones to the full range,
+/// leaving out the darkest and brightest half percent (transparent pixels
+/// do not count). None when it has no visible pixels.
+pub fn auto_levels(img: &RgbaImage) -> Option<(f64, f64)> {
+    let mut hist = [0u64; 256];
+    for p in img.pixels().filter(|p| p.0[3] > 0) {
+        let [r, g, b, _] = p.0;
+        hist[((0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32).round() as usize).min(255)] += 1;
+    }
+    let total: u64 = hist.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let clip = total / 200;
+    let pick = |order: Vec<usize>| {
+        let mut seen = 0;
+        order.into_iter().find(|&i| {
+            seen += hist[i];
+            seen > clip
+        })
+    };
+    let lo = pick((0..256).collect())?;
+    let hi = pick((0..256).rev().collect())?;
+    // A flat picture keeps a sensible span.
+    let (lo, hi) = if hi <= lo + 8 { (lo.saturating_sub(4), (hi + 4).min(255)) } else { (lo, hi) };
+    Some((lo as f64 / 255.0, hi as f64 / 255.0))
 }
 
 pub fn png(img: &RgbaImage) -> Result<Vec<u8>, String> {
@@ -604,6 +760,83 @@ pub(crate) mod tests {
         assert!(near(*i.get_pixel(3, 7), [255, 0, 0, 255]) && near(*i.get_pixel(15, 7), [0, 0, 255, 255]), "{:?}", i.get_pixel(15, 7));
         let hue = Adjust::of(&Node::new("Adjust", "h").prop("Hue", Value::Number(180.0))).apply([1.0, 0.0, 0.0]);
         assert!(hue[0] < 0.1 && hue[1] > 0.3);
+    }
+
+    /// The development stage behaves like a raw developer's: each control
+    /// moves its own tones and leaves the rest.
+    #[test]
+    fn photos_develop_with_exposure_white_balance_tones_and_levels() {
+        let adj = |k: &str, v: f64| Adjust::of(&Node::new("Adjust", "a").prop(k, Value::Number(v)));
+        let gray = [0.5f32; 3];
+        // One stop doubles the light: 0.5 sRGB is 0.214 linear, 0.428 is 0.686 sRGB.
+        let up = adj("Exposure", 1.0).apply(gray);
+        assert!((up[0] - 0.686).abs() < 0.01 && up[0] == up[2], "{up:?}");
+        assert!(adj("Exposure", -1.0).apply(gray)[1] < 0.4);
+        let warm = adj("Temperature", 1.0).apply(gray);
+        assert!(warm[0] > 0.55 && warm[2] < 0.45, "{warm:?}");
+        let magenta = adj("Tint", 1.0).apply(gray);
+        assert!(magenta[1] < magenta[0] && magenta[0] == magenta[2], "{magenta:?}");
+        // Shadows lift the dark third and leave black, white and the highlights nearly alone.
+        let s = adj("Shadows", 1.0);
+        assert!(s.apply([0.25; 3])[0] > 0.35, "{:?}", s.apply([0.25; 3]));
+        assert_eq!(s.apply([0.0; 3]), [0.0; 3]);
+        assert_eq!(s.apply([1.0; 3]), [1.0; 3]);
+        assert!(s.apply([0.9; 3])[0] - 0.9 < 0.03);
+        let h = adj("Highlights", -1.0);
+        assert!(h.apply([0.75; 3])[0] < 0.67 && (h.apply([0.1; 3])[0] - 0.1).abs() < 0.02);
+        // Levels stretch 0.2–0.8 to the full range; gamma lifts the middle.
+        let lv = Adjust::of(&Node::new("Adjust", "l").prop("LevelBlack", Value::Number(0.2)).prop("LevelWhite", Value::Number(0.8)));
+        assert_eq!(lv.apply([0.2; 3]), [0.0; 3]);
+        assert_eq!(lv.apply([0.8; 3]), [1.0; 3]);
+        assert!((lv.apply([0.5; 3])[0] - 0.5).abs() < 1e-4);
+        assert!(adj("Gamma", 2.0).apply(gray)[0] > 0.7);
+        // Vibrance moves a dull colour more than a vivid one.
+        let v = adj("Vibrance", 1.0);
+        let (dull, vivid) = ([0.5, 0.45, 0.4], [0.9, 0.1, 0.1]);
+        let spread = |c: [f32; 3]| c[0] - c[2];
+        assert!(spread(v.apply(dull)) / spread(dull) > spread(v.apply(vivid)).max(1e-3) / spread(vivid) + 0.3);
+        // Nothing set changes nothing, and the old controls are unchanged.
+        assert!(Adjust::of(&Node::new("Adjust", "n")).is_none());
+        assert!(!adj("Vignette", -0.5).is_none());
+    }
+
+    #[test]
+    fn automatic_levels_skip_stray_pixels_and_transparency() {
+        let mut img = RgbaImage::from_fn(100, 100, |x, _| {
+            let v = 60 + x as u8;
+            image::Rgba([v, v, v, 255])
+        });
+        // A few stray black and white pixels and a clear corner do not count.
+        img.put_pixel(0, 0, image::Rgba([0, 0, 0, 255]));
+        img.put_pixel(1, 0, image::Rgba([255, 255, 255, 255]));
+        for x in 90..100 {
+            for y in 90..100 {
+                img.put_pixel(x, y, image::Rgba([255, 255, 255, 0]));
+            }
+        }
+        let (lo, hi) = auto_levels(&img).unwrap();
+        assert!((lo * 255.0 - 60.0).abs() <= 1.5 && (hi * 255.0 - 159.0).abs() <= 1.5, "{} {}", lo * 255.0, hi * 255.0);
+        assert!(auto_levels(&RgbaImage::new(4, 4)).is_none());
+    }
+
+    #[test]
+    fn a_vignette_darkens_the_corners_of_the_part_shown() {
+        let images = Images::default();
+        images.insert("g.png", RgbaImage::from_pixel(40, 40, image::Rgba([200, 200, 200, 255])));
+        let (mut d, a) = board(40.0, 40.0);
+        let mut n = Node::new("Image", "i").prop("Size", vec(40.0, 40.0)).prop("Vignette", Value::Number(-1.0));
+        n.meta.local_image = Some("g.png".into());
+        add(&mut d, Some(&a), n);
+        let i = artboard(&d, &a, 40, &Source { project: None, images: &images }).unwrap();
+        let (mid, corner) = (i.get_pixel(20, 20).0[0], i.get_pixel(1, 1).0[0]);
+        assert!(mid >= 198, "the middle keeps its light: {mid}");
+        assert!(corner < 80, "the corners go dark: {corner}");
+        // As an adjustment layer it darkens the corners of the whole artboard.
+        let (mut d, a) = board(40.0, 40.0);
+        add(&mut d, Some(&a), rect(0.0, 0.0, 40.0, 40.0, [255, 255, 255]));
+        add(&mut d, Some(&a), Node::new("Adjust", "v").prop("Vignette", Value::Number(-1.0)));
+        let i = draw(&d, &a, 40);
+        assert!(i.get_pixel(20, 20).0[0] > 250 && i.get_pixel(39, 0).0[0] < 100);
     }
 
     #[test]
