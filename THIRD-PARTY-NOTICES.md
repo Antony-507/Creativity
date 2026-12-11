@@ -180,3 +180,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## EffectCraft (efectos)
+
+- Origen: https://github.com/storytold/effectcraft, commit `92b60146a0c2fc2cf2110975a1e831242121f78f`.
+- Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors.
+- Licencia: MIT o Apache 2.0, a elección. Se usa bajo la licencia MIT, cuyo texto se reproduce abajo.
+
+| En Creativity | Adaptado de | Qué se adaptó |
+|---|---|---|
+| `crates/graphics/src/effects.rs` (`box_radii`, `gaussian`, `directional_blur`, `radial_blur`) | `crates/raster/src/blur.rs` (`box_radii`, `box_h_into`, `directional_blur`, `radial_blur`, `radial_blur_zoom_scale`) | Las cajas que imitan un desenfoque gaussiano, el desenfoque de movimiento y los de acercamiento y giro, sobre píxeles premultiplicados con transparencia fuera y en hilos propios. |
+| `crates/graphics/src/effects.rs` (`remap`, `twirl`, `bulge`, `ripple`, `wave`) | `crates/effects/src/distort.rs` (`remap`, `twirl`, `bulge`, `ripple`, `wave_warp`) | Las deformaciones por muestreo inverso, con un solo radio y sin las opciones de calidad ni de bordes fijos. |
+| `crates/graphics/src/effects.rs` (`glow`), `crates/graphics/src/render.rs` (`glow_sigma`) | `crates/effects/src/misc.rs` (`glow`, `glow_sigma`) | La pasada de lo brillante con umbral, el desenfoque de σ = 0,384 × radio y la suma por encima; sin los modos de color A y B ni el mapa arbitrario. |
+
+```
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -108,7 +108,7 @@ impl Out<'_> {
             let _ = write!(attrs, r#" style="mix-blend-mode:{css}""#);
         }
         let shadow = 1.0 - num(n, "ShadowTransparency");
-        let blur = num(n, "Blur");
+        let blur = if get(n, "BlurKind") == "Gaussian" { num(n, "Blur") } else { 0.0 };
         if shadow > 0.0 || blur > 0.0 {
             let id = self.id();
             let _ = write!(self.defs, "<filter id=\"{id}\" x=\"-100%\" y=\"-100%\" width=\"300%\" height=\"300%\">");
@@ -126,8 +126,18 @@ impl Out<'_> {
             let _ = write!(attrs, r#" filter="url(#{id})""#);
         }
         let _ = writeln!(self.body, r#"<g id="{}" {attrs}>"#, esc(&n.name));
+        let fx = render::has_pixel_effects(n);
         match n.class.as_str() {
-            "Group" => self.children(&n.children)?,
+            "Group" => {
+                if fx {
+                    self.losses.push(format!("{}: el resplandor, la distorsión y los desenfoques de movimiento de un grupo no pasan al SVG", n.name));
+                }
+                self.children(&n.children)?
+            }
+            _ if fx => {
+                self.losses.push(format!("{}: sus efectos se guardaron como imagen", n.name));
+                self.raster(n)?
+            }
             "Paint" | "Image" => self.raster(n)?,
             _ => self.shape(n),
         }
@@ -140,7 +150,11 @@ impl Out<'_> {
             self.losses.push(format!("{}: las pinceladas se guardaron como imagen", n.name));
         }
         // The layer alone, untransformed, at twice its size.
-        let b = geom::local_box(self.doc, n).expand();
+        // Room for what the effects spread past the layer.
+        let b = geom::local_box(self.doc, n);
+        let zoom = if render::has_pixel_effects(n) && matches!(get(n, "BlurKind").as_str(), "Zoom" | "Spin") { b.width().max(b.height()) * 0.5 } else { 0.0 };
+        let reach = if render::has_pixel_effects(n) { render::effects_reach(n) + zoom } else { 0.0 };
+        let b = b.inflate(reach, reach).expand();
         if b.width() < 1.0 || b.height() < 1.0 {
             return Ok(());
         }
@@ -149,8 +163,11 @@ impl Out<'_> {
         let id = board.id.clone();
         d.insert(board, None, None).map_err(|e| e.to_string())?;
         let mut copy = n.clone();
-        for p in ["Rotation", "Transparency", "Blend", "Scale", "ShadowTransparency", "Blur", "Mask"] {
+        for p in ["Rotation", "Transparency", "Blend", "Scale", "ShadowTransparency", "Mask"] {
             copy.properties.remove(p);
+        }
+        if get(n, "BlurKind") == "Gaussian" {
+            copy.properties.remove("Blur");
         }
         copy.properties.insert("Position".into(), Value::Vector2(Vector2 { x: -b.x0 as f32, y: -b.y0 as f32 }));
         let kids = std::mem::take(&mut copy.children);
@@ -596,6 +613,11 @@ mod tests {
         add(&mut d, Some(&p), Node::new("Stroke", "s").prop("D", Value::String("M5 5 L20 20".into())));
         let (svg, losses) = export(&d, &a, 60, &src).unwrap();
         assert!(svg.contains("data:image/png;base64,") && losses.len() == 1);
+        // A glowing layer goes as a picture with room for its light.
+        let g = add(&mut d, Some(&a), Node::new("Ellipse", "g").prop("Size", vec(10.0, 10.0)).prop("Glow", Value::Number(1.0)));
+        let (svg, losses) = export(&d, &a, 60, &src).unwrap();
+        assert!(losses.iter().any(|l| l.contains("efectos")) && svg.matches("data:image/png;base64,").count() == 2);
+        d.remove(&g).unwrap();
         add(&mut d, Some(&a), Node::new("Adjust", "j").prop("Hue", Value::Number(20.0)));
         let (svg, losses) = export(&d, &a, 60, &src).unwrap();
         assert!(!svg.contains("<path") && losses[0].contains("ajuste"));

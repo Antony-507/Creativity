@@ -5,6 +5,7 @@ pub mod brush;
 pub mod derive;
 pub mod develop;
 pub mod editorial;
+pub mod effects;
 pub mod eps;
 pub mod from_ui;
 pub mod geom;

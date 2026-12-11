@@ -103,6 +103,9 @@ impl Out<'_> {
         if num(n, "Blur") > 0.0 {
             self.warn(n, "el desenfoque no pasa al PDF");
         }
+        if crate::render::has_pixel_effects(n) {
+            self.warn(n, "el resplandor y la distorsión no pasan al PDF");
+        }
         if !matches!(get(n, "Blend").as_str(), "" | "Normal") {
             self.warn(n, "el modo de fusión no pasa al PDF");
         }

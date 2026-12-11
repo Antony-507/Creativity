@@ -64,6 +64,9 @@ pub const FILLS: &[&str] = &["None", "Solid", "Linear", "Radial"];
 pub const BLENDS: &[&str] = &["Normal", "Multiply", "Screen", "Overlay", "Darken", "Lighten", "ColorDodge", "ColorBurn", "HardLight", "SoftLight", "Difference", "Add"];
 pub const OPS: &[&str] = &["Union", "Subtract", "Intersect", "Exclude"];
 pub const FORMATS: &[&str] = &["Png", "Jpeg", "Svg", "Eps"];
+pub const BLUR_KINDS: &[&str] = &["Gaussian", "Motion", "Zoom", "Spin"];
+pub const DISTORTS: &[&str] = &["None", "Twirl", "Bulge", "Ripple", "Wave"];
+pub const AREAS: &[&str] = &["All", "Linear", "Radial"];
 
 /// The photo development controls of images and adjustment layers.
 pub const DEVELOP: &[&str] = &["Exposure", "Temperature", "Tint", "Highlights", "Shadows", "Vibrance", "LevelBlack", "LevelWhite", "Gamma", "Vignette", "CurveShadows", "CurveDarks", "CurveLights", "CurveHighlights", "MixRedHue", "MixOrangeHue", "MixYellowHue", "MixGreenHue", "MixAquaHue", "MixBlueHue", "MixPurpleHue", "MixMagentaHue", "MixRedSat", "MixOrangeSat", "MixYellowSat", "MixGreenSat", "MixAquaSat", "MixBlueSat", "MixPurpleSat", "MixMagentaSat", "MixRedLum", "MixOrangeLum", "MixYellowLum", "MixGreenLum", "MixAquaLum", "MixBlueLum", "MixPurpleLum", "MixMagentaLum", "Lut", "LutAmount"];
@@ -95,6 +98,24 @@ const LAYER: &[Prop] = &[
     p("ShadowOffset", "Desplazamiento de sombra", X, Def::V(0.0, 6.0)),
     r("ShadowBlur", "Desenfoque de sombra", X, 8.0, 0.0, 200.0),
     r("Blur", "Desenfoque", X, 0.0, 0.0, 200.0),
+    e("BlurKind", "Tipo de desenfoque", X, "Gaussian", "GfxBlurKind", BLUR_KINDS),
+    p("BlurAngle", "Dirección del desenfoque", X, Def::N(0.0)),
+    r("Glow", "Resplandor", X, 0.0, 0.0, 4.0),
+    r("GlowRadius", "Radio del resplandor", X, 20.0, 0.0, 400.0),
+    r("GlowThreshold", "Umbral del resplandor", X, 0.5, 0.0, 1.0),
+    p("GlowColor", "Color del resplandor", X, Def::C(255, 255, 255)),
+    e("Distort", "Distorsión", X, "None", "GfxDistort", DISTORTS),
+    r("DistortAmount", "Intensidad de la distorsión", X, 0.5, -1.0, 1.0),
+    r("DistortSize", "Tamaño de la onda", X, 40.0, 1.0, 4000.0),
+    p("EffectCenter", "Desplazamiento del centro", X, Def::V(0.0, 0.0)),
+];
+/// Where an adjustment layer acts; its layers inside also mask it.
+const AREA: &[Prop] = &[
+    e("Area", "Zona", "Zona", "All", "GfxArea", AREAS),
+    p("AreaFrom", "Inicio o centro", "Zona", Def::V(0.0, 0.0)),
+    p("AreaTo", "Fin o borde", "Zona", Def::V(0.0, 200.0)),
+    r("AreaFeather", "Suavizado", "Zona", 0.5, 0.0, 1.0),
+    p("AreaInvert", "Invertir la zona", "Zona", Def::B(false)),
 ];
 const SIZED: &[Prop] = &[p("Size", "Tamaño", T, Def::V(100.0, 100.0))];
 const PAINTED: &[Prop] = &[
@@ -213,7 +234,7 @@ pub static CLASSES: &[Class] = &[
     Class { name: "Group", label: "Grupo", groups: &[LAYER, SCALED] },
     Class { name: "Boolean", label: "Booleana", groups: &[LAYER, SCALED, BOOLEAN, PAINTED] },
     Class { name: "Paint", label: "Pintura", groups: &[LAYER, SCALED] },
-    Class { name: "Adjust", label: "Ajuste", groups: &[ADJUST, &[LAYER[3]]] },
+    Class { name: "Adjust", label: "Ajuste", groups: &[ADJUST, AREA, &[LAYER[3]]] },
     Class { name: "Stroke", label: "Pincelada", groups: &[STROKE] },
     Class { name: "Output", label: "Salida", groups: &[OUTPUT] },
     Class { name: "Atlas", label: "Atlas", groups: &[ATLAS] },
@@ -248,6 +269,8 @@ pub fn can_hold(parent: Option<&str>, child: &str) -> bool {
         None => matches!(child, "Artboard" | "Atlas"),
         Some("Artboard") => is_layer(child) || child == "Output",
         Some("Group") => is_layer(child),
+        // Layers inside an adjustment say where it acts.
+        Some("Adjust") => is_layer(child) && child != "Adjust",
         Some("Boolean") => is_shape(child),
         Some("Paint") => child == "Stroke",
         Some("Atlas") => child == "AtlasItem",

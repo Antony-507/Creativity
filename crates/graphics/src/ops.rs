@@ -22,11 +22,12 @@ fn group_of(label: &str, commands: Vec<Command>) -> Command {
 }
 
 /// Where a new layer goes for a selection: inside a selected group, beside a
-/// selected layer, else on the artboard.
+/// selected layer, else on the artboard. Never inside an adjustment, where a
+/// layer would become its mask: that only happens on purpose.
 pub fn parent_for(doc: &Document, sel: Option<&NodeId>, class: &str) -> Option<NodeId> {
     let mut cur = sel.and_then(|s| doc.get(s));
     while let Some(n) = cur {
-        if schema::can_hold(Some(&n.class), class) {
+        if schema::can_hold(Some(&n.class), class) && n.class != "Adjust" {
             return Some(n.id.clone());
         }
         cur = n.parent.as_ref().and_then(|p| doc.get(p));
@@ -729,12 +730,21 @@ pub fn reorder(doc: &Document, ids: &[NodeId], up: bool) -> Option<Command> {
     (!out.is_empty()).then(|| group_of("Cambiar el orden", out))
 }
 
-/// Paint layer to draw on: the selected one, or a new one on the artboard.
+/// Paint layer to draw on: the selected one; with an adjustment selected, the
+/// paint inside it that masks it (new if it has none); else a new one on the
+/// artboard.
 pub fn paint_layer(doc: &Document, sel: Option<&NodeId>, board: &NodeId) -> (NodeId, Option<Command>) {
     let mut cur = sel.and_then(|s| doc.get(s));
     while let Some(n) = cur {
         if n.class == "Paint" && geom::artboard_of(doc, &n.id).as_ref() == Some(board) && !n.meta.locked {
             return (n.id.clone(), None);
+        }
+        if n.class == "Adjust" && geom::artboard_of(doc, &n.id).as_ref() == Some(board) && !n.meta.locked {
+            if let Some(p) = n.children.iter().rev().filter_map(|c| doc.get(c)).find(|c| c.class == "Paint" && !c.meta.locked) {
+                return (p.id.clone(), None);
+            }
+            let p = Node::new("Paint", "Máscara pintada");
+            return (p.id.clone(), Some(Command::CreateNode { node: p, parent: Some(n.id.clone()), index: None }));
         }
         cur = n.parent.as_ref().and_then(|p| doc.get(p));
     }
@@ -745,7 +755,16 @@ pub fn paint_layer(doc: &Document, sel: Option<&NodeId>, board: &NodeId) -> (Nod
 /// A brush stroke, eraser stroke or fill, given in artboard coordinates.
 pub fn stroke(doc: &Document, sel: Option<&NodeId>, board: &NodeId, path: &BezPath, clip: Option<&BezPath>, mut n: Node) -> (NodeId, Command) {
     let (layer, create) = paint_layer(doc, sel, board);
-    let inv = if create.is_none() { geom::to_artboard(doc, &layer).inverse() } else { Affine::IDENTITY };
+    // A new paint layer sits at its parent's origin.
+    let parent = match &create {
+        Some(Command::CreateNode { parent: Some(p), .. }) => Some(p.clone()),
+        _ => None,
+    };
+    let inv = match (&create, parent) {
+        (None, _) => geom::to_artboard(doc, &layer).inverse(),
+        (Some(_), Some(p)) => geom::to_artboard(doc, &p).inverse(),
+        _ => Affine::IDENTITY,
+    };
     let k = inv.determinant().abs().sqrt();
     n.properties.insert("D".into(), Value::String(to_d(&(inv * path))));
     if let Some(c) = clip {

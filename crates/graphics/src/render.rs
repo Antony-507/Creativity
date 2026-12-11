@@ -186,7 +186,8 @@ impl Renderer<'_> {
                 if n.class == "Adjust" {
                     self.masked(&mut sub, &nodes[from..i], tf);
                     let mut p = sub.pixmap();
-                    adjust_pixmap(&mut p, &Adjust::of_in(n, self.src));
+                    let weight = self.area(n, tf, c.w, c.h);
+                    adjust_pixmap(&mut p, &Adjust::of_in(n, self.src), weight.as_deref());
                     sub = Canvas::new(c.w, c.h);
                     sub.blit(p);
                     from = i + 1;
@@ -197,6 +198,54 @@ impl Renderer<'_> {
             return;
         }
         self.masked(c, &nodes, tf);
+    }
+
+    /// How much an adjustment acts on each pixel (0 to 1): its zone times
+    /// the layers inside it, maybe inverted. None when it acts everywhere.
+    fn area(&self, n: &Node, tf: Affine, w: u16, h: u16) -> Option<Vec<f32>> {
+        let atf = tf * geom::transform(self.doc, n);
+        let kind = get(n, "Area");
+        let masks = n.children.iter().filter_map(|i| self.doc.get(i)).any(|c| crate::schema::is_layer(&c.class) && shown(c));
+        let invert = flag(n, "AreaInvert");
+        if kind == "All" && !masks && !invert {
+            return None;
+        }
+        let (w, h) = (w as usize, h as usize);
+        let mut out = vec![1.0f32; w * h];
+        if kind != "All" && atf.determinant().abs() > 1e-12 {
+            let inv = atf.inverse();
+            let (a, b) = (geom::v(vec2(n, "AreaFrom")), geom::v(vec2(n, "AreaTo")));
+            let (d, feather) = (b - a, num(n, "AreaFeather"));
+            let (len2, r) = (d.hypot2(), d.hypot());
+            let smooth = |t: f64| t * t * (3.0 - 2.0 * t);
+            for (i, o) in out.iter_mut().enumerate() {
+                let q = (inv * Point::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5)).to_vec2() - a;
+                *o = if kind == "Linear" {
+                    // Full at the start, none at the end.
+                    if len2 < 1e-9 { 1.0 } else { 1.0 - smooth((q.dot(d) / len2).clamp(0.0, 1.0)) }
+                } else {
+                    let (dist, inner) = (q.hypot(), r * (1.0 - feather));
+                    if dist <= inner && r > 1e-9 {
+                        1.0
+                    } else if dist >= r {
+                        0.0
+                    } else {
+                        1.0 - smooth((dist - inner) / (r - inner))
+                    }
+                } as f32;
+            }
+        }
+        if masks {
+            let mut m = Canvas::new(w as u16, h as u16);
+            self.children(&mut m, &n.children, atf);
+            for (o, px) in out.iter_mut().zip(m.pixmap().data()) {
+                *o *= px.a as f32 / 255.0;
+            }
+        }
+        if invert {
+            out.iter_mut().for_each(|o| *o = 1.0 - *o);
+        }
+        Some(out)
     }
 
     /// A mask shows the siblings above it only where it paints.
@@ -237,8 +286,8 @@ impl Renderer<'_> {
         // Effects are measured in document units whatever the rotation.
         let k = tf.determinant().abs().sqrt();
         let shadow = 1.0 - num(n, "ShadowTransparency");
-        let blur = num(n, "Blur") / 2.0 * k;
-        let content = |c: &mut Canvas| {
+        let blur = if get(n, "BlurKind") == "Gaussian" { num(n, "Blur") / 2.0 * k } else { 0.0 };
+        let plain = |c: &mut Canvas| {
             let mut inner = 0;
             if blur > 0.05 {
                 c.ctx.set_transform(Affine::IDENTITY);
@@ -249,6 +298,17 @@ impl Renderer<'_> {
             for _ in 0..inner {
                 c.ctx.pop_layer();
             }
+        };
+        let fx = Fx::of(n, parent, k);
+        let content = |c: &mut Canvas| match &fx {
+            Some(fx) => {
+                let mut sub = Canvas::new(c.w, c.h);
+                plain(&mut sub);
+                let mut p = sub.pixmap();
+                fx.apply(&mut p);
+                c.blit(p);
+            }
+            None => plain(c),
         };
         if shadow > 0.0 {
             // Drawn by hand: the shadow falls in artboard axes even when the
@@ -655,20 +715,147 @@ impl Adjust {
     }
 }
 
-fn adjust_pixmap(p: &mut Pixmap, adj: &Adjust) {
+/// Adjust every pixel, each by its `weight` (0 to 1) when there is one.
+fn adjust_pixmap(p: &mut Pixmap, adj: &Adjust, weight: Option<&[f32]>) {
     if adj.is_none() {
         return;
     }
     let (w, h) = (p.width() as usize, p.height() as usize);
     for (i, px) in p.data_mut().iter_mut().enumerate() {
-        if px.a == 0 {
+        let k = weight.and_then(|ws| ws.get(i).copied()).unwrap_or(1.0);
+        if px.a == 0 || k <= 0.0 {
             continue;
         }
         let a = px.a as f32;
         let v = if adj.has_vignette() { Adjust::vignette_at((i % w.max(1)) as f32 + 0.5, (i / w.max(1)) as f32 + 0.5, w as f32, h as f32) } else { 0.0 };
-        let o = adj.apply_at([px.r as f32 / a, px.g as f32 / a, px.b as f32 / a].map(|v| v.min(1.0)), v);
+        let input = [px.r as f32 / a, px.g as f32 / a, px.b as f32 / a].map(|v| v.min(1.0));
+        let mut o = adj.apply_at(input, v);
+        if k < 1.0 {
+            o = [0, 1, 2].map(|c| input[c] + (o[c] - input[c]) * k);
+        }
         let m = |v: f32| (v * a).round() as u8;
         *px = PremulRgba8 { r: m(o[0]), g: m(o[1]), b: m(o[2]), a: px.a };
+    }
+}
+
+/// Does the layer have effects worked out on its pixels (glow, distortion,
+/// or a blur other than the plain one)?
+pub fn has_pixel_effects(n: &Node) -> bool {
+    (num(n, "Blur") > 0.0 && get(n, "BlurKind") != "Gaussian") || num(n, "Glow") > 0.0 || (get(n, "Distort") != "None" && num(n, "DistortAmount") != 0.0)
+}
+
+/// How far those effects may reach past the layer, in document units; zoom
+/// and spin blurs add a share of the layer's size on top.
+pub fn effects_reach(n: &Node) -> f64 {
+    let mut m = 0.0f64;
+    if get(n, "BlurKind") == "Motion" {
+        m = m.max(num(n, "Blur") / 2.0);
+    }
+    if num(n, "Glow") > 0.0 {
+        m = m.max(glow_sigma(num(n, "GlowRadius")) * 3.0);
+    }
+    if matches!(get(n, "Distort").as_str(), "Ripple" | "Wave") {
+        m = m.max(num(n, "DistortAmount").abs() * num(n, "DistortSize") / 4.0);
+    }
+    m + vec2(n, "EffectCenter").x.hypot(vec2(n, "EffectCenter").y) as f64
+}
+
+/// The glow's blur for a radius: σ = 0.384 × radius, as EffectCraft fitted it.
+fn glow_sigma(radius: f64) -> f64 {
+    radius * 0.384
+}
+
+/// A layer's pixel effects, measured in canvas pixels.
+struct Fx {
+    /// Motion (length), zoom (fraction of the distance) or spin (degrees).
+    blur: Option<(String, f64)>,
+    /// Direction of the motion blur and of the waves, in canvas axes.
+    dir: (f64, f64),
+    glow: Option<(f32, f64, f32, [f32; 3])>,
+    distort: Option<(String, f64, f64)>,
+    offset: Vec2,
+    reach: f64,
+}
+
+impl Fx {
+    fn of(n: &Node, parent: Affine, k: f64) -> Option<Self> {
+        if !has_pixel_effects(n) {
+            return None;
+        }
+        // Angles and offsets are in the artboard's axes, like the shadow.
+        let a = num(n, "BlurAngle").to_radians();
+        let v = parent * Point::new(a.cos(), a.sin()) - parent * Point::ORIGIN;
+        let dir = if v.hypot() > 1e-9 { (v.x / v.hypot(), v.y / v.hypot()) } else { (1.0, 0.0) };
+        let amount = num(n, "Blur");
+        let blur = match get(n, "BlurKind").as_str() {
+            _ if amount <= 0.0 => None,
+            "Motion" => Some(("Motion".into(), amount * k)),
+            "Zoom" => Some(("Zoom".into(), amount / 200.0)),
+            "Spin" => Some(("Spin".into(), amount * 0.25)),
+            _ => None,
+        };
+        let glow = (num(n, "Glow") > 0.0).then(|| {
+            let c = color(n, "GlowColor");
+            (num(n, "GlowThreshold") as f32, glow_sigma(num(n, "GlowRadius")) * k, num(n, "Glow") as f32, [c.r, c.g, c.b])
+        });
+        let kind = get(n, "Distort");
+        let d = num(n, "DistortAmount");
+        let distort = (kind != "None" && d != 0.0).then(|| (kind, d, num(n, "DistortSize") * k));
+        let o = geom::v(vec2(n, "EffectCenter"));
+        let offset = parent * Point::new(o.x, o.y) - parent * Point::ORIGIN;
+        Some(Self { blur, dir, glow, distort, offset, reach: effects_reach(n) * k + 2.0 })
+    }
+
+    fn apply(&self, p: &mut Pixmap) {
+        let Some(r) = painted(p) else { return };
+        let (pw, ph) = (p.width() as usize, p.height() as usize);
+        let whole = matches!(self.blur.as_ref().map(|b| b.0.as_str()), Some("Zoom" | "Spin"));
+        let reg = if whole { Rect::new(0.0, 0.0, pw as f64, ph as f64) } else { r.inflate(self.reach, self.reach).intersect(Rect::new(0.0, 0.0, pw as f64, ph as f64)) };
+        let (x0, y0) = (reg.x0.floor().max(0.0) as usize, reg.y0.floor().max(0.0) as usize);
+        let (x1, y1) = ((reg.x1.ceil() as usize).min(pw), (reg.y1.ceil() as usize).min(ph));
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let mut img = crate::effects::Img::new(x1 - x0, y1 - y0);
+        let data = p.data();
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let q = data[y * pw + x];
+                img.data[(y - y0) * img.w + x - x0] = [q.r, q.g, q.b, q.a].map(|v| v as f32 / 255.0);
+            }
+        }
+        let c = (r.center().x + self.offset.x - x0 as f64, r.center().y + self.offset.y - y0 as f64);
+        let radius = r.width().hypot(r.height()) / 2.0;
+        use crate::effects as e;
+        if let Some((kind, amount, size)) = &self.distort {
+            img = match kind.as_str() {
+                "Twirl" => e::twirl(&img, c, radius, amount * std::f64::consts::TAU),
+                "Bulge" => e::bulge(&img, c, radius, *amount),
+                "Ripple" => e::ripple(&img, c, radius + self.reach, *size, amount * size / 4.0),
+                "Wave" => e::wave(&img, self.dir, *size, amount * size / 4.0),
+                _ => img,
+            };
+        }
+        if let Some((kind, amount)) = &self.blur {
+            img = match kind.as_str() {
+                "Motion" => e::directional_blur(&img, self.dir, *amount),
+                "Zoom" => e::radial_blur(&img, c, *amount, true),
+                _ => e::radial_blur(&img, c, *amount, false),
+            };
+        }
+        if let Some((thr, sigma, intensity, tint)) = self.glow {
+            e::glow(&mut img, thr, sigma, intensity, tint);
+        }
+        let out = p.data_mut();
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let v = img.data[(y - y0) * img.w + x - x0];
+                let a = v[3].clamp(0.0, 1.0);
+                let m = |c: f32| (c.clamp(0.0, a) * 255.0).round() as u8;
+                out[y * pw + x] = PremulRgba8 { r: m(v[0]), g: m(v[1]), b: m(v[2]), a: (a * 255.0).round() as u8 };
+            }
+        }
+        p.set_may_have_transparency(true);
     }
 }
 
@@ -811,6 +998,65 @@ pub(crate) mod tests {
         assert!(near(*i.get_pixel(3, 7), [255, 0, 0, 255]) && near(*i.get_pixel(15, 7), [0, 0, 255, 255]), "{:?}", i.get_pixel(15, 7));
         let hue = Adjust::of(&Node::new("Adjust", "h").prop("Hue", Value::Number(180.0))).apply([1.0, 0.0, 0.0]);
         assert!(hue[0] < 0.1 && hue[1] > 0.3);
+    }
+
+    /// An adjustment acts only in its zone and where its layers inside
+    /// paint; inverting swaps the two sides.
+    #[test]
+    fn adjustments_act_in_their_zone_and_under_their_mask_layers() {
+        let grey = |p: image::Rgba<u8>| p.0[..3].iter().max().unwrap() - p.0[..3].iter().min().unwrap() <= 4;
+        let setup = |props: &[(&str, Value)]| {
+            let (mut d, a) = board(40.0, 10.0);
+            add(&mut d, Some(&a), rect(0.0, 0.0, 40.0, 10.0, RED));
+            let mut n = Node::new("Adjust", "z").prop("Saturation", Value::Number(-1.0));
+            for (k, v) in props {
+                n = n.prop(k, v.clone());
+            }
+            let id = add(&mut d, Some(&a), n);
+            (d, a, id)
+        };
+        // Linear: full at the start, nothing past the end.
+        let (d, a, _) = setup(&[("Area", Value::enum_item("GfxArea", "Linear")), ("AreaFrom", vec(0.0, 0.0)), ("AreaTo", vec(20.0, 0.0))]);
+        let i = draw(&d, &a, 40);
+        assert!(grey(*i.get_pixel(0, 5)) && near(*i.get_pixel(30, 5), [255, 0, 0, 255]));
+        let mid = i.get_pixel(10, 5).0;
+        assert!(mid[1] > 0 && mid[0] > mid[1], "half way it is half grey: {mid:?}");
+        // Radial and inverted: the centre keeps its colour, the outside greys.
+        let (d, a, _) = setup(&[("Area", Value::enum_item("GfxArea", "Radial")), ("AreaFrom", vec(20.0, 5.0)), ("AreaTo", vec(25.0, 5.0)), ("AreaInvert", Value::Bool(true))]);
+        let i = draw(&d, &a, 40);
+        assert!(near(*i.get_pixel(20, 5), [255, 0, 0, 255]) && grey(*i.get_pixel(2, 5)));
+        // A layer inside paints the mask: only under it is grey.
+        let (mut d, a, id) = setup(&[]);
+        add(&mut d, Some(&id), rect(30.0, 0.0, 10.0, 10.0, [0, 0, 0]));
+        let i = draw(&d, &a, 40);
+        assert!(grey(*i.get_pixel(35, 5)) && near(*i.get_pixel(10, 5), [255, 0, 0, 255]), "the mask layer itself is not drawn");
+    }
+
+    /// Glow spills light out, motion blur smears along its direction and a
+    /// distortion moves the pixels, all measured in document units.
+    #[test]
+    fn layers_glow_blur_and_distort_their_pixels() {
+        let lone = |props: &[(&str, Value)]| {
+            let (mut d, a) = board(40.0, 40.0);
+            let mut n = rect(15.0, 15.0, 10.0, 10.0, [255, 255, 255]);
+            for (k, v) in props {
+                n = n.prop(k, v.clone());
+            }
+            add(&mut d, Some(&a), n);
+            draw(&d, &a, 80)
+        };
+        let plain = lone(&[]);
+        assert_eq!(plain.get_pixel(20, 40).0[3], 0);
+        let glow = lone(&[("Glow", Value::Number(2.0)), ("GlowRadius", Value::Number(6.0)), ("GlowThreshold", Value::Number(0.0)), ("GlowColor", Value::Color3(Color3::rgb8(255, 120, 0)))]);
+        let p = glow.get_pixel(25, 40).0;
+        assert!(p[3] > 0 && p[0] > p[2], "the glow reaches out, tinted: {p:?}");
+        let motion = lone(&[("Blur", Value::Number(16.0)), ("BlurKind", Value::enum_item("GfxBlurKind", "Motion")), ("BlurAngle", Value::Number(0.0))]);
+        assert!(motion.get_pixel(25, 40).0[3] > 0 && motion.get_pixel(40, 25).0[3] == 0, "sideways only");
+        let up = lone(&[("Blur", Value::Number(16.0)), ("BlurKind", Value::enum_item("GfxBlurKind", "Motion")), ("BlurAngle", Value::Number(90.0))]);
+        assert!(up.get_pixel(40, 25).0[3] > 0 && up.get_pixel(25, 40).0[3] == 0, "turned a quarter, it smears up and down");
+        let twirl = lone(&[("Distort", Value::enum_item("GfxDistort", "Twirl")), ("DistortAmount", Value::Number(0.25))]);
+        assert!(twirl.as_raw() != plain.as_raw() && twirl.get_pixel(40, 40).0[3] > 200, "the middle stays, the corners turn");
+        assert!(has_pixel_effects(&rect(0.0, 0.0, 1.0, 1.0, RED).prop("Glow", Value::Number(1.0))) && !has_pixel_effects(&rect(0.0, 0.0, 1.0, 1.0, RED).prop("Blur", Value::Number(3.0))));
     }
 
     /// The development stage behaves like a raw developer's: each control

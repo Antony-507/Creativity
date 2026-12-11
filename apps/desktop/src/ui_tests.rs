@@ -374,6 +374,38 @@ fn drawing_and_moving_a_shape_are_one_undo_step_each() {
     assert!(!h.state().open.as_ref().unwrap().s.history.can_undo());
 }
 
+/// With an adjustment selected the brush paints where it acts, and other new
+/// layers still go on the artboard.
+#[test]
+fn the_brush_paints_the_mask_of_a_selected_adjustment() {
+    use crate::gcanvas::Tool;
+    let (mut h, _d) = window();
+    graphic(&mut h, "blank");
+    h.state_mut().g_insert("Rectangle");
+    h.state_mut().g_insert("Adjust");
+    let adj = layer(&h);
+    assert_eq!(adj.class, "Adjust");
+    h.state_mut().set_tool(Tool::Brush);
+    board_drag(&mut h, (50.0, 200.0), (350.0, 220.0));
+    let g = h.state().g().unwrap();
+    let paint = g.s.doc.nodes.values().find(|n| n.class == "Paint").unwrap().clone();
+    assert_eq!(paint.parent.as_ref(), Some(&adj.id), "the paint masks the adjustment");
+    // A second stroke goes to the same mask.
+    h.state_mut().g_mut().unwrap().sel = vec![adj.id.clone()];
+    board_drag(&mut h, (50.0, 300.0), (350.0, 320.0));
+    let g = h.state().g().unwrap();
+    assert_eq!(g.s.doc.nodes.values().filter(|n| n.class == "Paint").count(), 1);
+    assert_eq!(g.s.doc.nodes[&paint.id].children.len(), 2);
+    h.state_mut().g_mut().unwrap().sel = vec![adj.id.clone()];
+    h.state_mut().g_insert("Text");
+    let text = layer(&h);
+    assert_ne!(text.parent.as_ref(), Some(&adj.id), "a new layer does not become a mask by accident");
+    h.state_mut().undo();
+    h.state_mut().undo();
+    h.state_mut().undo();
+    assert!(!h.state().g().unwrap().s.doc.nodes.values().any(|n| n.class == "Paint"));
+}
+
 #[test]
 fn pen_brush_and_eraser_draw_on_the_artboard() {
     use crate::gcanvas::Tool;

@@ -572,6 +572,15 @@ pub fn item_label(i: &str) -> &str {
         "Transparency" => "Transparencia",
         "Solid" => "Liso",
         "Linear" => "Degradado lineal",
+        "Gaussian" => "Normal",
+        "Motion" => "De movimiento",
+        "Zoom" => "De acercamiento",
+        "Spin" => "De giro",
+        "Twirl" => "Remolino",
+        "Bulge" => "Abombado",
+        "Ripple" => "Ondas circulares",
+        "Wave" => "Ondas",
+        "All" => "Todo",
         "Radial" => "Degradado radial",
         "Multiply" => "Multiplicar",
         "Screen" => "Trama",
@@ -696,6 +705,9 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                     }
                 });
             }
+            if node.class == "Adjust" {
+                ui.label(RichText::new("Con el ajuste seleccionado, el pincel pinta dónde actúa; también puedes arrastrar capas dentro de él para que hagan de máscara.").small().color(theme::MUTED));
+            }
             if node.class == "Image" {
                 ui.label(RichText::new(node.meta.local_image.clone().unwrap_or_else(|| "Sin archivo".into())).small().color(theme::MUTED));
             }
@@ -716,6 +728,15 @@ fn hidden_prop(n: &Node, p: &str) -> bool {
         "GradientAngle" => fill != "Linear",
         "StrokeColor" | "StrokeTransparency" | "Join" => schema::num(n, "Thickness") <= 0.0,
         "ShadowColor" | "ShadowOffset" | "ShadowBlur" => schema::num(n, "ShadowTransparency") >= 1.0,
+        "BlurKind" => schema::num(n, "Blur") <= 0.0,
+        "BlurAngle" => schema::num(n, "Blur") <= 0.0 || schema::get(n, "BlurKind") != "Motion",
+        "GlowRadius" | "GlowThreshold" | "GlowColor" => schema::num(n, "Glow") <= 0.0,
+        "DistortAmount" => schema::get(n, "Distort") == "None",
+        "DistortSize" => !matches!(schema::get(n, "Distort").as_str(), "Ripple" | "Wave"),
+        "EffectCenter" => !matches!(schema::get(n, "Distort").as_str(), "Twirl" | "Bulge" | "Ripple") && !(schema::num(n, "Blur") > 0.0 && matches!(schema::get(n, "BlurKind").as_str(), "Zoom" | "Spin")),
+        "AreaFrom" | "AreaTo" => schema::get(n, "Area") == "All",
+        "AreaInvert" => schema::get(n, "Area") == "All" && n.children.is_empty(),
+        "AreaFeather" => schema::get(n, "Area") != "Radial",
         "Quality" => schema::get(n, "Format") != "Jpeg",
         "Align" => schema::get(n, "Curve").is_empty() && !schema::get(n, "Text").contains('\n'),
         _ => false,
