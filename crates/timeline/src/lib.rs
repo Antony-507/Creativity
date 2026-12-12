@@ -5,6 +5,7 @@
 pub mod audio;
 pub mod deliver;
 pub mod export;
+pub mod expr;
 pub mod flow;
 pub mod media;
 pub mod ops;

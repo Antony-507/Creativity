@@ -177,6 +177,10 @@ pub struct Item {
     pub fit: String,
     pub keys: BTreeMap<Prop, Vec<ItemKey>>,
     still: BTreeMap<Prop, [f64; 2]>,
+    /// Expressions that read, by property; one that does not read is left
+    /// out and the keyed value shows.
+    pub exprs: BTreeMap<Prop, crate::expr::Expr>,
+    seed: u64,
 }
 
 impl Item {
@@ -205,6 +209,15 @@ impl Item {
         keys.values_mut().for_each(|k| k.sort_by_key(|k| k.time));
         let still = Prop::ALL.into_iter().filter(|p| p.of(what)).map(|p| (p, if p.pair() { v(p.name()) } else { [num(n, p.name()), 0.0] })).collect();
         let (crop, fit) = crate::stage::framing(n);
+        let exprs = Prop::ALL
+            .into_iter()
+            .filter(|p| p.of(what))
+            .filter_map(|p| {
+                let s = get(n, &format!("Expr{}", p.name()));
+                (!s.trim().is_empty()).then(|| crate::expr::parse(&s).ok().map(|e| (p, e))).flatten()
+            })
+            .collect();
+        let seed = crate::expr::hash64(n.id.as_str().bytes().fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64)));
         Some(Self {
             id: n.id.clone(),
             name: n.name.clone(),
@@ -230,6 +243,8 @@ impl Item {
             fade_out: t("FadeOut"),
             keys,
             still,
+            exprs,
+            seed,
         })
     }
 
@@ -261,8 +276,33 @@ impl Item {
         }
         time::scale_down(self.offset, 1000, self.speed)
     }
-    /// Value of a property at a time of the sequence.
+    /// Value of a property at a time of the sequence, after its expression.
     pub fn value(&self, p: Prop, t: Ticks) -> [f64; 2] {
+        let base = self.keyed(p, t);
+        let Some(e) = self.exprs.get(&p) else { return base };
+        let wrap = |v: [f64; 2]| if p.pair() { crate::expr::Val::P(v) } else { crate::expr::Val::N(v[0]) };
+        let at = |s: f64| wrap(self.keyed(p, self.start + time::ticks(s)));
+        let c = crate::expr::Ctx { time: time::seconds(t - self.start), value: wrap(base), duration: time::seconds(self.duration), seed: self.seed ^ p as u64, at: &at };
+        e.eval(&c).map_or(base, |v| v.to_pair(p.pair()))
+    }
+    /// What an expression on a property says is wrong, if it has one that
+    /// does not read or does not give a number now.
+    pub fn expr_error(&self, n: &Node, p: Prop, t: Ticks) -> Option<String> {
+        let s = get(n, &format!("Expr{}", p.name()));
+        if s.trim().is_empty() {
+            return None;
+        }
+        let e = match crate::expr::parse(&s) {
+            Ok(e) => e,
+            Err(e) => return Some(e),
+        };
+        let base = self.keyed(p, t);
+        let wrap = |v: [f64; 2]| if p.pair() { crate::expr::Val::P(v) } else { crate::expr::Val::N(v[0]) };
+        let at = |s: f64| wrap(self.keyed(p, self.start + time::ticks(s)));
+        e.eval(&crate::expr::Ctx { time: time::seconds(t - self.start), value: wrap(base), duration: time::seconds(self.duration), seed: self.seed, at: &at }).err()
+    }
+    /// Value from the keys alone, before any expression: what is edited.
+    pub fn keyed(&self, p: Prop, t: Ticks) -> [f64; 2] {
         let (t, k) = (t - self.start, self.keys.get(&p).map_or(&[][..], |k| k));
         let Some(first) = k.first() else {
             return self.still.get(&p).copied().unwrap_or_default();

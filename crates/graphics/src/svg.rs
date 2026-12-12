@@ -128,12 +128,7 @@ impl Out<'_> {
         let _ = writeln!(self.body, r#"<g id="{}" {attrs}>"#, esc(&n.name));
         let fx = render::has_pixel_effects(n);
         match n.class.as_str() {
-            "Group" => {
-                if fx {
-                    self.losses.push(format!("{}: el resplandor, la distorsión y los desenfoques de movimiento de un grupo no pasan al SVG", n.name));
-                }
-                self.children(&n.children)?
-            }
+            "Group" if !fx => self.children(&n.children)?,
             _ if fx => {
                 self.losses.push(format!("{}: sus efectos se guardaron como imagen", n.name));
                 self.raster(n)?
@@ -173,9 +168,7 @@ impl Out<'_> {
         let kids = std::mem::take(&mut copy.children);
         let parent = copy.id.clone();
         d.insert(copy, Some(id.clone()), None).map_err(|e| e.to_string())?;
-        for k in kids.iter().filter_map(|k| self.doc.get(k)) {
-            d.insert(k.clone(), Some(parent.clone()), None).map_err(|e| e.to_string())?;
-        }
+        copy_into(self.doc, &mut d, &kids, &parent)?;
         let img = render::artboard(&d, &id, ((b.width() * 2.0) as u32).clamp(1, 4096), self.src)?;
         self.embed(&img, b)
     }
@@ -553,6 +546,17 @@ fn paint(s: &str, current: &str) -> Option<Color3> {
     Some(Color3 { r, g, b })
 }
 
+/// Copy layers and everything inside them under `parent` of another document.
+fn copy_into(src: &Document, d: &mut Document, ids: &[NodeId], parent: &NodeId) -> Result<(), String> {
+    for n in ids.iter().filter_map(|k| src.get(k)) {
+        let mut c = n.clone();
+        let kids = std::mem::take(&mut c.children);
+        d.insert(c, Some(parent.clone()), None).map_err(|e| e.to_string())?;
+        copy_into(src, d, &kids, &n.id)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,6 +622,13 @@ mod tests {
         let (svg, losses) = export(&d, &a, 60, &src).unwrap();
         assert!(losses.iter().any(|l| l.contains("efectos")) && svg.matches("data:image/png;base64,").count() == 2);
         d.remove(&g).unwrap();
+        // So does a group with effects, with what is inside it.
+        let gr = add(&mut d, Some(&a), Node::new("Group", "gr").prop("Distort", Value::enum_item("GfxDistort", "Twirl")));
+        let inner = add(&mut d, Some(&gr), Node::new("Group", "in"));
+        add(&mut d, Some(&inner), Node::new("Rectangle", "r").prop("Size", vec(10.0, 10.0)));
+        let (svg, losses) = export(&d, &a, 60, &src).unwrap();
+        assert!(losses.iter().any(|l| l.contains("gr: sus efectos")) && svg.matches("data:image/png;base64,").count() == 2);
+        d.remove(&gr).unwrap();
         add(&mut d, Some(&a), Node::new("Adjust", "j").prop("Hue", Value::Number(20.0)));
         let (svg, losses) = export(&d, &a, 60, &src).unwrap();
         assert!(!svg.contains("<path") && losses[0].contains("ajuste"));

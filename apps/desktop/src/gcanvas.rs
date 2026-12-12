@@ -56,7 +56,19 @@ pub enum Drag {
     Area { board: NodeId, points: Vec<Point> },
     Board { id: NodeId, from: Point, start: KVec },
     Slice { id: NodeId, which: (bool, bool) },
+    /// An adjustment's zone: its start (which carries the end along) or its end.
+    Zone { id: NodeId, end: bool },
     Pen,
+}
+
+/// An adjustment's zone handles on screen (start, end) and its layer-to-canvas
+/// transform, when it acts on a zone and is not locked.
+fn zone_points(view: View, doc: &Document, id: &NodeId) -> Option<(Pos2, Pos2, Affine)> {
+    let n = doc.get(id).filter(|n| n.class == "Adjust" && schema::get(n, "Area") != "All" && !n.meta.locked)?;
+    let b = geom::artboard_of(doc, id)?;
+    let tf = Affine::translate(geom::artboard_rect(&doc.nodes[&b]).origin().to_vec2()) * geom::to_artboard(doc, id);
+    let (a, z) = (geom::v(schema::vec2(n, "AreaFrom")).to_point(), geom::v(schema::vec2(n, "AreaTo")).to_point());
+    Some((view.to_screen(tf * a), view.to_screen(tf * z), tf))
 }
 
 /// What the cached picture shows.
@@ -328,6 +340,29 @@ fn overlay(p: &egui::Painter, g: &Graphic, doc: &Document, view: View, brush: &c
             }
         }
     }
+    if let ([id], Tool::Select) = (&g.sel[..], g.tool) {
+        if let Some((a, z, _)) = zone_points(view, doc, id) {
+            let n = &doc.nodes[id];
+            let line = Stroke::new(1.5, Color32::WHITE);
+            if schema::get(n, "Area") == "Radial" {
+                let r = a.distance(z);
+                p.circle_stroke(a, r, line);
+                let inner = r * (1.0 - schema::num(n, "AreaFeather") as f32);
+                if inner > 1.0 && inner < r - 1.0 {
+                    p.circle_stroke(a, inner, Stroke::new(1.0, Color32::from_white_alpha(150)));
+                }
+            } else {
+                // Full at the start line, nothing at the end line.
+                let d = (z - a).normalized();
+                let side = Vec2::new(-d.y, d.x) * 60.0;
+                p.line_segment([a, z], Stroke::new(1.0, Color32::from_white_alpha(150)));
+                p.line_segment([a - side, a + side], line);
+                p.line_segment([z - side, z + side], Stroke::new(1.0, Color32::from_white_alpha(150)));
+            }
+            p.circle(a, 6.0, theme::ACCENT, Stroke::new(1.5, Color32::WHITE));
+            p.circle(z, 5.0, Color32::WHITE, Stroke::new(1.0, theme::SELECT));
+        }
+    }
     if let Some((b, a)) = &g.area {
         view.line(p, &placed(b, a), Stroke::new(1.0, Color32::BLACK));
         let pts = flat(&placed(b, a), view);
@@ -498,6 +533,15 @@ fn press(
     let boxed = || Box::new(doc.clone());
     match tool {
         Tool::Select | Tool::Crop => {
+            if let ([id], Tool::Select) = (&g.sel[..], tool) {
+                if let Some((a, z, _)) = zone_points(view, doc, id) {
+                    let (da, dz) = (a.distance(pos), z.distance(pos));
+                    if da.min(dz) < 9.0 {
+                        g.drag = Some(Drag::Zone { id: id.clone(), end: dz < da });
+                        return;
+                    }
+                }
+            }
             if let [id] = &g.sel[..] {
                 let id = id.clone();
                 let n = doc.get(&id);
@@ -756,6 +800,20 @@ fn drag_to(app: &mut App, at: Point, view: View, doc: &Document, mods: egui::Mod
             }
             let (name, val) = if *max { ("SliceMax", z) } else { ("SliceMin", a) };
             todo = Some((ops::set(id, name, ops::vec(val)), format!("slice:{id}")));
+        }
+        Drag::Zone { id, end } => {
+            if let Some((_, _, tf)) = zone_points(view, doc, id) {
+                let n = &doc.nodes[id];
+                let round = |v: KVec| KVec::new((v.x * 10.0).round() / 10.0, (v.y * 10.0).round() / 10.0);
+                let p = round((tf.inverse() * at).to_vec2());
+                let (a, z) = (geom::v(schema::vec2(n, "AreaFrom")), geom::v(schema::vec2(n, "AreaTo")));
+                let c = if *end {
+                    ops::set(id, "AreaTo", ops::vec(p))
+                } else {
+                    group("Mover la zona", vec![ops::set(id, "AreaFrom", ops::vec(p)), ops::set(id, "AreaTo", ops::vec(round(p + (z - a))))])
+                };
+                todo = Some((c, format!("zone:{id}")));
+            }
         }
         Drag::Pen => {
             if let (Some(b), Some(last)) = (g.pen_board.clone(), g.pen.last_mut()) {

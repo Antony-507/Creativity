@@ -437,9 +437,20 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                 if props.is_empty() {
                     continue;
                 }
-                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("v", gr)).default_open(gr != "Ajustes de color").show_unindented(ui, |ui| {
+                let has_expr = props.iter().any(|p| p.name.starts_with("Expr") && !schema::get(&node, p.name).is_empty());
+                egui::CollapsingHeader::new(RichText::new(gr).font(theme::bold(12.5))).id_salt(("v", gr)).default_open(!matches!(gr, "Ajustes de color" | "Expresiones") || has_expr).show_unindented(ui, |ui| {
+                    if gr == "Expresiones" {
+                        let help: String = creativity_timeline::expr::FUNCTIONS.iter().map(|(f, d)| format!("{f}: {d}\n")).collect();
+                        ui.label(RichText::new("Una fórmula cambia el valor con claves: time (segundos), value (el valor), duration. La posición va de 0 a 1 en cada eje.").small().color(theme::MUTED)).on_hover_text(help);
+                    }
                     for p in props {
                         crate::gpanel::property(app, ui, &doc, &doc, &same, &node, p, &none, None);
+                        if let (Some(prop), Some((_, i))) = (p.name.strip_prefix("Expr").and_then(Prop::named), s.item(&node.id)) {
+                            let t = app.vd().map_or(i.start, |v| v.t.clamp(i.start, i.end()));
+                            if let Some(e) = i.expr_error(&node, prop, t) {
+                                ui.colored_label(theme::WARN, format!("No se aplica: {e}"));
+                            }
+                        }
                     }
                 });
             }
@@ -501,7 +512,9 @@ fn animated(app: &mut App, ui: &mut Ui, i: &Item) {
     for p in Prop::ALL.into_iter().filter(|p| p.of(i.what)) {
         let keys = i.keys.get(&p).map_or(&[][..], |k| k);
         let now = keys.iter().find(|k| i.start + k.time == t).map(|k| k.id.clone());
-        let mut x = i.value(p, t);
+        // The keys are edited; an expression only changes what is shown.
+        let mut x = i.keyed(p, t);
+        let fx = i.exprs.contains_key(&p);
         // Percentages and pixels read better than fractions.
         let (k, suffix, speed, range) = match p {
             Prop::Position | Prop::Scale => (100.0, " %", 0.5, -10_000.0..=10_000.0),
@@ -532,7 +545,8 @@ fn animated(app: &mut App, ui: &mut Ui, i: &Item) {
                 };
             }
             let (r, _) = ui.allocate_exact_size(Vec2::new(90.0, 20.0), Sense::hover());
-            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, p.label(), egui::FontId::proportional(12.5), if keys.is_empty() { theme::TEXT } else { theme::ACCENT });
+            let label = if fx { format!("{} ƒ", p.label()) } else { p.label().to_string() };
+            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(12.5), if keys.is_empty() && !fx { theme::TEXT } else { theme::ACCENT });
             let mut ch = false;
             let before = x;
             for (n, v) in x.iter_mut().enumerate().take(if p.pair() { 2 } else { 1 }) {

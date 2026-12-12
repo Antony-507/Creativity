@@ -540,6 +540,17 @@ fn layers_keys_and_transitions_are_drawn_where_they_are() {
     let c = ops::set_value(&d, &top[0], Prop::Scale, 0, [0.5, 0.5]).unwrap();
     run(&mut d, c);
     assert!(is(px(&d, 0.0, 50, 40), [255, 0, 0]) && is(px(&d, 0.0, 80, 22), [128, 0, 128]) && is(px(&d, 0.0, 80, 18), [255, 0, 0]));
+    // An expression changes what shows, over the keyed value; one that does
+    // not read leaves the keyed value.
+    let expr = |d: &mut Document, e: &str| run(d, ops::set(&top[0], "ExprOpacity", Value::String(e.into())));
+    expr(&mut d, "linear(time, 0, 2, 0, value * 2)");
+    assert!(is(px(&d, 0.0, 80, 40), [255, 0, 0]) && is(px(&d, 1.0, 80, 40), [128, 0, 128]) && is(px(&d, 2.0, 80, 40), [0, 0, 255]));
+    assert!((item(&d, &top[0]).keyed(Prop::Opacity, 0)[0] - 0.5).abs() < 1e-9, "the keys stay as they were");
+    expr(&mut d, "value *");
+    assert!(is(px(&d, 1.0, 80, 40), [128, 0, 128]));
+    let n = d.nodes[&top[0]].clone();
+    assert!(item(&d, &top[0]).expr_error(&n, Prop::Opacity, 0).is_some_and(|e| e.contains("incompleta")));
+    expr(&mut d, "");
     // Color.
     run(&mut d, ops::set(&right, "Hue", Value::Number(120.0)));
     let h = px(&d, 3.9, 120, 40);

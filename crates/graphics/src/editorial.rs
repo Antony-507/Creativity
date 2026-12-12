@@ -21,6 +21,7 @@ const A: &str = "Ajustes de color";
 const S: &str = "Sonido";
 const X: &str = "Transición";
 const K: &str = "Clave";
+const E: &str = "Expresiones";
 
 const SEQUENCE: &[Prop] = &[
     r("Width", "Ancho", Q, 1920.0, 16.0, 4096.0),
@@ -73,12 +74,17 @@ const PLACED: &[Prop] = &[
     r("TransitionInTicks", "Dura al entrar", X, 352_800_000.0, 1.0, LONG),
     e("TransitionOut", "Al salir", X, "None", "VidTransition", TRANSITIONS),
     r("TransitionOutTicks", "Dura al salir", X, 352_800_000.0, 1.0, LONG),
+    p("ExprPosition", "Posición", E, Def::S("")),
+    p("ExprScale", "Escala", E, Def::S("")),
+    p("ExprRotation", "Giro", E, Def::S("")),
+    p("ExprOpacity", "Opacidad", E, Def::S("")),
 ];
 const HEARD: &[Prop] = &[
     r("Volume", "Volumen (dB)", S, 0.0, -60.0, 12.0),
     p("Muted", "Silenciado", S, Def::B(false)),
     r("FadeIn", "Entrada gradual", S, 0.0, 0.0, LONG),
     r("FadeOut", "Salida gradual", S, 0.0, 0.0, LONG),
+    p("ExprVolume", "Volumen", E, Def::S("")),
 ];
 const WORDS: &[Prop] = &[
     p("Text", "Texto", "Texto", Def::S("Título")),

@@ -374,6 +374,11 @@ fn drawing_and_moving_a_shape_are_one_undo_step_each() {
     assert!(!h.state().open.as_ref().unwrap().s.history.can_undo());
 }
 
+fn schema_vec(n: &creativity_document::Node, k: &str) -> (f64, f64) {
+    let v = creativity_graphics::schema::vec2(n, k);
+    (v.x as f64, v.y as f64)
+}
+
 /// With an adjustment selected the brush paints where it acts, and other new
 /// layers still go on the artboard.
 #[test]
@@ -396,13 +401,41 @@ fn the_brush_paints_the_mask_of_a_selected_adjustment() {
     let g = h.state().g().unwrap();
     assert_eq!(g.s.doc.nodes.values().filter(|n| n.class == "Paint").count(), 1);
     assert_eq!(g.s.doc.nodes[&paint.id].children.len(), 2);
+    // The zone is dragged on the canvas: its start carries the end along.
+    let set = |h: &mut Harness<'_, App>, k: &str, v: Value| {
+        let id = adj.id.clone();
+        h.state_mut().g_exec(creativity_graphics::ops::set(&id, k, v));
+    };
+    set(&mut h, "Area", Value::enum_item("GfxArea", "Radial"));
+    set(&mut h, "AreaFrom", Value::Vector2(creativity_core::Vector2 { x: 100.0, y: 100.0 }));
+    set(&mut h, "AreaTo", Value::Vector2(creativity_core::Vector2 { x: 160.0, y: 100.0 }));
+    h.state_mut().set_tool(Tool::Select);
+    h.state_mut().g_mut().unwrap().sel = vec![adj.id.clone()];
+    h.run_steps(2);
+    board_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
+    let zone = |h: &Harness<'_, App>| {
+        let n = &h.state().g().unwrap().s.doc.nodes[&adj.id];
+        let (a, z) = (schema_vec(n, "AreaFrom"), schema_vec(n, "AreaTo"));
+        (a, z)
+    };
+    let (a, z) = zone(&h);
+    assert!((a.0 - 200.0).abs() < 2.0 && (a.1 - 150.0).abs() < 2.0, "{a:?}");
+    assert!((z.0 - a.0 - 60.0).abs() < 0.5 && (z.1 - a.1).abs() < 0.5, "the edge came along: {z:?}");
+    board_drag(&mut h, (z.0, z.1), (z.0 + 40.0, z.1));
+    let (a2, z2) = zone(&h);
+    assert_eq!(a2, a);
+    assert!((z2.0 - z.0 - 40.0).abs() < 2.0, "only the edge moved: {z2:?}");
+    for _ in 0..2 {
+        h.state_mut().undo();
+    }
+    assert_eq!(zone(&h).0, (100.0, 100.0));
     h.state_mut().g_mut().unwrap().sel = vec![adj.id.clone()];
     h.state_mut().g_insert("Text");
     let text = layer(&h);
     assert_ne!(text.parent.as_ref(), Some(&adj.id), "a new layer does not become a mask by accident");
-    h.state_mut().undo();
-    h.state_mut().undo();
-    h.state_mut().undo();
+    for _ in 0..6 {
+        h.state_mut().undo();
+    }
     assert!(!h.state().g().unwrap().s.doc.nodes.values().any(|n| n.class == "Paint"));
 }
 

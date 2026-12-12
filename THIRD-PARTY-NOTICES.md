@@ -192,6 +192,7 @@ SOFTWARE.
 | `crates/graphics/src/effects.rs` (`box_radii`, `gaussian`, `directional_blur`, `radial_blur`) | `crates/raster/src/blur.rs` (`box_radii`, `box_h_into`, `directional_blur`, `radial_blur`, `radial_blur_zoom_scale`) | Las cajas que imitan un desenfoque gaussiano, el desenfoque de movimiento y los de acercamiento y giro, sobre píxeles premultiplicados con transparencia fuera y en hilos propios. |
 | `crates/graphics/src/effects.rs` (`remap`, `twirl`, `bulge`, `ripple`, `wave`) | `crates/effects/src/distort.rs` (`remap`, `twirl`, `bulge`, `ripple`, `wave_warp`) | Las deformaciones por muestreo inverso, con un solo radio y sin las opciones de calidad ni de bordes fijos. |
 | `crates/graphics/src/effects.rs` (`glow`), `crates/graphics/src/render.rs` (`glow_sigma`) | `crates/effects/src/misc.rs` (`glow`, `glow_sigma`) | La pasada de lo brillante con umbral, el desenfoque de σ = 0,384 × radio y la suma por encima; sin los modos de color A y B ni el mapa arbitrario. |
+| `crates/timeline/src/expr.rs` (`hash64`, `noise1`, `wiggle`) | `crates/expr/src/noise.rs` (`hash64`, `mix`, `unit`, `noise1`, `wiggle`) y el significado de `wiggle`, `linear` y `ease` de `crates/expr/src/prelude.js` | El ruido suave determinista y la suma de octavas del temblor. El lenguaje de fórmulas es propio de Creativity: no usa el motor de JavaScript de EffectCraft. |
 
 ```
 MIT License
