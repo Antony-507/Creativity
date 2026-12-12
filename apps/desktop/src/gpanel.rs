@@ -791,7 +791,9 @@ pub fn property(app: &mut App, ui: &mut Ui, doc: &Document, raw: &Document, sel:
                 new = Some(None);
             }
         } else {
-            ui.add_space(26.0);
+            // The same room as the reset button, and the same automatic id, so the
+            // field keeps its id (and the keyboard) when the button appears.
+            ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
         }
         let focus = p.name == "Text" && std::mem::take(&mut app.focus_text);
         ui.push_id(p.name, |ui| {

@@ -484,3 +484,19 @@ fn a_node_material_is_baked_onto_the_meshes_of_a_model() {
     h.state_mut().sp_mut().unwrap().sel.clear();
     assert!(h.state_mut().apply_node_material(&creativity_texturing::graph::Graph::brick("x"), 32).is_none());
 }
+
+#[test]
+fn the_volume_button_opens_its_menu_and_extrudes() {
+    let (mut h, _d) = window();
+    graphic(&mut h, "emblem");
+    let g = h.state().g().unwrap();
+    let layer = g.s.doc.walk().into_iter().find(|l| creativity_scene::link::can_extrude(&g.s.doc, l)).unwrap();
+    h.state_mut().g_mut().unwrap().sel = vec![layer];
+    h.state_mut().tab = crate::ribbon::Tab::Graphic;
+    h.run_steps(3);
+    h.get_by_label("A 3D").click();
+    h.run_steps(3);
+    h.get_by_label("Nueva escena").click();
+    h.run_steps(3);
+    assert_eq!(sp(&h).s.doc.nodes[&sp(&h).sel[0]].class, "MeshPart");
+}

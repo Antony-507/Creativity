@@ -1516,3 +1516,31 @@ LUT_3D_SIZE 2
     let n = &h.state().g().unwrap().s.doc.nodes[&img];
     assert!(n.get("Exposure").is_some() && n.get("LevelBlack").is_some() && n.get("Lut").is_some());
 }
+
+/// Typing into a property left at its default: the first key gives the layer
+/// its own value and shows the reset button, and the field keeps the keyboard.
+#[test]
+fn a_field_keeps_the_keyboard_when_its_reset_button_appears() {
+    let (mut h, _d) = window();
+    graphic(&mut h, "blank");
+    h.state_mut().g_insert("Rectangle");
+    h.run_steps(3);
+    let id = layer(&h).id;
+    let raw = |h: &Harness<'_, App>| h.state().g().unwrap().s.doc.nodes[&id].get("CornerRadius").cloned();
+    assert_eq!(raw(&h), None, "the radius starts at its default");
+    let label = h.get_by_label("CornerRadius").rect();
+    let field = Pos2::new(label.right() + 26.0 + 20.0, label.center().y);
+    h.event(Event::PointerMoved(field));
+    h.run_steps(1);
+    button(&mut h, field, true);
+    button(&mut h, field, false);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::A);
+    for c in ["1", "2", "5"] {
+        h.event(Event::Text(c.into()));
+        h.run_steps(2);
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(raw(&h), Some(creativity_core::Value::Number(125.0)));
+}

@@ -138,7 +138,9 @@ fn inspector(app: &mut App, ui: &mut egui::Ui) {
                             app.exec(Command::SetProperty { id: sel.clone(), property: p.name.into(), value: None });
                         }
                     } else {
-                        ui.add_space(26.0);
+                        // The same room as the reset button, and the same automatic id, so the
+                        // field keeps its id (and the keyboard) when the button appears.
+                        ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
                     }
                     let focus = p.name == "Text" && std::mem::take(&mut app.focus_text);
                     if let Some(v) = edit_value(ui, p.name, p.kind, p.enum_type, Some(&shown), focus) {
